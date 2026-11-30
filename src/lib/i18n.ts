@@ -7,7 +7,7 @@ export const UI_TEXT = {
     navExplorer: 'Explorer',
     navCompare: 'Compare',
     code: 'Code',
-    paperBadge: 'CVPR Benchmark · Metric-Constrained Manipulation',
+    paperBadge: 'Metric-Constrained Manipulation Benchmark',
     heroTitle: 'RoboMetriX',
     heroSubtitle:
       'Benchmarking interactive metric reasoning and metric-grounded manipulation for vision-language models across 20 parameterized tasks and 3,600 trajectories.',
@@ -86,7 +86,7 @@ export const UI_TEXT = {
     navExplorer: '轨迹浏览',
     navCompare: '同屏对比',
     code: '代码仓库',
-    paperBadge: 'CVPR 评测基准 · 度量约束机器人操作',
+    paperBadge: '度量约束机器人操作评测基准',
     heroTitle: 'RoboMetriX',
     heroSubtitle:
       '面向视觉语言模型的度量约束操作基准：在 20 项参数化任务与 3,600 条完整交互轨迹上，配对评测交互式度量推理与度量驱动执行能力。',

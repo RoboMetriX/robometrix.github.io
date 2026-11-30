@@ -144,12 +144,10 @@ const HERO_SLIDES: HeroSlide[] = [
   },
 ];
 
-const BIBTEX_SNIPPET = `@inproceedings{robometrix2027,
-  title     = {RoboMetriX: Benchmarking Metric-Constrained Manipulation for Vision-Language Models},
-  author    = {Anonymous Authors},
-  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
-  year      = {2027},
-  note      = {Under double-blind review}
+const BIBTEX_SNIPPET = `@misc{robometrix2026,
+  title  = {RoboMetriX: Benchmarking Metric-Constrained Manipulation for Vision-Language Models},
+  author = {RoboMetriX Team},
+  year   = {2026}
 }`;
 
 export function HomePage({ index, lang }: HomePageProps) {
@@ -202,14 +200,6 @@ export function HomePage({ index, lang }: HomePageProps) {
       {/* Top Centered Academic Paper Masthead + Colored Scale Strip */}
       <header className="mx-auto max-w-[1380px] px-5 pb-6 pt-8 text-center sm:px-8 sm:pt-10 lg:px-10">
         <div className="mx-auto max-w-5xl space-y-4">
-          <div className="font-mono-metric inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs uppercase tracking-wider">
-            <span style={{ color: 'var(--accent-primary)' }}>CVPR 2027 Submission</span>
-            <span style={{ color: 'var(--line-strong)' }}>·</span>
-            <span style={{ color: 'var(--ink-muted)' }}>
-              {lang === 'en' ? 'Anonymous Authors · Double-Blind Review' : '匿名作者 · 双盲评审版本'}
-            </span>
-          </div>
-
           <h1 className="font-display text-3xl font-semibold leading-[1.18] tracking-tight sm:text-4xl lg:text-[2.6rem]">
             {lang === 'en' ? (
               <>
