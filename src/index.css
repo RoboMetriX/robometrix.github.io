@@ -2,8 +2,8 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
+  --font-sans: "Geist", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
 }
 
 :root {
@@ -179,33 +179,39 @@ body {
   min-block-size: 100%;
   background: var(--bg-page);
   color: var(--ink-primary);
-  font-family: "Geist", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
 .font-display,
 .font-editorial,
 .font-serif-display {
-  font-family: "Geist", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
   letter-spacing: -0.028em;
 }
 
 .font-mono-metric {
-  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Balanced CJK typography when switched to Chinese: avoid cramped negative Latin tracking & harsh uppercase spacing */
+/* Balanced CJK typography when switched to Chinese: native PingFang SC / YaHei UI + clean spacing */
 :root[lang="zh-CN"] {
   font-feature-settings: "kern" 1;
+  text-autospace: normal;
+}
+
+:root[lang="zh-CN"] body {
+  line-height: 1.65;
 }
 
 :root[lang="zh-CN"] .font-display,
 :root[lang="zh-CN"] .font-editorial,
 :root[lang="zh-CN"] .font-serif-display {
-  letter-spacing: 0.005em;
-  line-height: 1.32;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
 }
 
 :root[lang="zh-CN"] .tracking-tight {
