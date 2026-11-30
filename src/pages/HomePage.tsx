@@ -241,7 +241,7 @@ export function HomePage({ index, lang }: HomePageProps) {
               <span>{lang === 'en' ? '3,600 Trajectories' : '3,600 条轨迹'}</span>
             </a>
             <a
-              href="https://github.com/RoboMetriX/RoboMetriX-Page"
+              href="https://github.com/RoboMetriX/robometrix.github.io"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5"

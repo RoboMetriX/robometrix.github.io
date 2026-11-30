@@ -135,7 +135,7 @@ export function Navbar({
         {/* Right: Uniform Height Utility Controls */}
         <div className="flex items-center justify-end gap-2">
           <a
-            href="https://github.com/RoboMetriX/RoboMetriX-Page"
+            href="https://github.com/RoboMetriX/robometrix.github.io"
             target="_blank"
             rel="noreferrer"
             className="hidden h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5 sm:inline-flex"
