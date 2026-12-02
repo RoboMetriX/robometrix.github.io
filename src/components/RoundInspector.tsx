@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,12 +7,14 @@ import {
   ChevronRight,
   Cpu,
   Eye,
+  FileText,
   Move3d,
   Send,
+  Terminal,
   XCircle,
   ZoomIn,
 } from 'lucide-react';
-import type { Lang, TimelineRound, ToolCallEntry } from '../types/benchmark';
+import type { Lang, RoundImage, TimelineRound, ToolCallEntry } from '../types/benchmark';
 import {
   episodeAssetUrl,
   fetchFramesIndex,
@@ -167,6 +169,25 @@ function humanizeAnswerKey(key: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function parseStatePromptDigest(prompt: string): {
+  stepBudget?: string;
+  callBudget?: string;
+  leftArrival?: string;
+  rightArrival?: string;
+} {
+  if (!prompt) return {};
+  const stepMatch = prompt.match(/Control-step budget remaining:\s*(\d+)/i);
+  const callMatch = prompt.match(/Model-call budget remaining:\s*(\d+)/i);
+  const leftMatch = prompt.match(/Arrival check:\s*left TCP\s*([^\n.]+(?:\.\d+)?\s*mm)/i);
+  const rightMatch = prompt.match(/Arrival check:\s*right TCP\s*([^\n.]+(?:\.\d+)?\s*mm)/i);
+  return {
+    stepBudget: stepMatch?.[1],
+    callBudget: callMatch?.[1],
+    leftArrival: leftMatch?.[1],
+    rightArrival: rightMatch?.[1],
+  };
+}
+
 export function RoundInspector({
   round,
   totalRounds,
@@ -176,7 +197,6 @@ export function RoundInspector({
   onNextRound,
 }: RoundInspectorProps) {
   const [lightbox, setLightbox] = useState<{ src: string; label: string } | null>(null);
-  const [showAfter, setShowAfter] = useState(false);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
   const isRemoteArchive = Boolean(basePath && !basePath.startsWith('./data/'));
   const [framesIndex, setFramesIndex] = useState<FramesIndex | null | undefined>(
@@ -185,7 +205,6 @@ export function RoundInspector({
   const [packedUrls, setPackedUrls] = useState<Record<string, string>>({});
 
   useLayoutEffect(() => {
-    setShowAfter(false);
     setFailedUrls(new Set());
   }, [basePath, round]);
 
@@ -204,13 +223,16 @@ export function RoundInspector({
     };
   }, [basePath, isRemoteArchive]);
 
-  const activeImages =
-    showAfter && round.after_images.length > 0 ? round.after_images : round.images;
+  // Preload both Before (round.images) and After (round.after_images) frames for the active round
+  const allRoundImages = useMemo(
+    () => [...round.images, ...round.after_images],
+    [round.after_images, round.images],
+  );
 
   useEffect(() => {
-    if (!basePath || !framesIndex || activeImages.length === 0) return;
+    if (!basePath || !framesIndex || allRoundImages.length === 0) return;
     let alive = true;
-    for (const img of activeImages) {
+    for (const img of allRoundImages) {
       const range = framesIndex[img.path];
       if (!range) continue;
       const key = `${basePath}/${img.path}`;
@@ -223,40 +245,108 @@ export function RoundInspector({
     return () => {
       alive = false;
     };
-  }, [activeImages, basePath, framesIndex]);
+  }, [allRoundImages, basePath, framesIndex]);
 
-  const resolvedImages = activeImages
-    .map((img) => {
-      if (!basePath) return null;
-      if (isRemoteArchive) {
-        if (framesIndex === undefined) {
-          return { img, url: null as string | null, loading: true };
+  const resolveImageList = (list: RoundImage[]) =>
+    list
+      .map((img) => {
+        if (!basePath) return null;
+        if (isRemoteArchive) {
+          if (framesIndex === undefined) {
+            return { img, url: null as string | null, loading: true };
+          }
+          if (framesIndex && framesIndex[img.path]) {
+            const blobUrl = packedUrls[`${basePath}/${img.path}`] ?? null;
+            return { img, url: blobUrl, loading: !blobUrl };
+          }
         }
-        if (framesIndex && framesIndex[img.path]) {
-          const blobUrl = packedUrls[`${basePath}/${img.path}`] ?? null;
-          return { img, url: blobUrl, loading: !blobUrl };
-        }
-      }
-      const directUrl = episodeAssetUrl(basePath, img.path);
-      if (!directUrl || failedUrls.has(directUrl)) return null;
-      return { img, url: directUrl, loading: false };
-    })
-    .filter((entry): entry is { img: (typeof activeImages)[number]; url: string | null; loading: boolean } =>
-      Boolean(entry),
-    );
+        const directUrl = episodeAssetUrl(basePath, img.path);
+        if (!directUrl || failedUrls.has(directUrl)) return null;
+        return { img, url: directUrl, loading: false };
+      })
+      .filter((entry): entry is { img: RoundImage; url: string | null; loading: boolean } =>
+        Boolean(entry),
+      );
 
-  // Elevate primary narrative: use reasoning/message first; if absent, elevate single tool note/reason
-  const rawThought = round.reasoning || round.message;
+  const beforeImages = resolveImageList(round.images);
+  const afterImages = resolveImageList(round.after_images);
+
+  const stateDigest = useMemo(
+    () => parseStatePromptDigest(round.state_prompt || ''),
+    [round.state_prompt],
+  );
+
   const singleTc = round.tool_calls.length === 1 ? round.tool_calls[0] : null;
-  const elevatedFromNote = !rawThought && Boolean(singleTc?.note);
-  const elevatedFromReason = !rawThought && !elevatedFromNote && Boolean(singleTc?.reason);
-  const primaryNarrative = rawThought || singleTc?.note || singleTc?.reason || null;
+  const hasExplicitReasoning = Boolean(round.reasoning);
+  const hasExplicitMessage = Boolean(round.message && round.message !== round.reasoning);
+  const elevatedFromNote = !hasExplicitReasoning && !hasExplicitMessage && Boolean(singleTc?.note);
+  const elevatedFromReason =
+    !hasExplicitReasoning && !hasExplicitMessage && !elevatedFromNote && Boolean(singleTc?.reason);
 
-  // Evaluate planning & simulator feedback status compactly
   const failedPlans = round.planning.filter((p) => p.status !== 'Success');
   const errorFeedback = round.tool_feedback.filter((fb) => fb.status.toLowerCase() !== 'accepted');
-  const allPlannedOk = round.planning.length > 0 && failedPlans.length === 0;
   const hasDiagnostics = failedPlans.length > 0 || errorFeedback.length > 0;
+
+  const renderCameraGrid = (
+    items: Array<{ img: RoundImage; url: string | null; loading: boolean }>,
+    phaseTag: string,
+  ) => (
+    <div className="grid grid-cols-3 gap-2">
+      {items.map(({ img, url, loading }) => {
+        const camLabel = CAMERA_LABELS[img.camera]?.[lang] ?? img.camera;
+        if (loading || !url) {
+          return (
+            <div
+              key={`${phaseTag}-${img.camera}-${img.path}`}
+              className="relative aspect-[4/3] animate-pulse overflow-hidden rounded-lg border"
+              style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-subtle)' }}
+            >
+              <span className="absolute bottom-1 left-1 rounded bg-slate-950/60 px-1.5 py-0.5 text-[10px] font-medium text-slate-200">
+                {camLabel}
+              </span>
+            </div>
+          );
+        }
+        return (
+          <button
+            key={`${phaseTag}-${img.camera}-${img.path}`}
+            type="button"
+            onClick={() =>
+              setLightbox({
+                src: url,
+                label: `Round ${round.round} · ${phaseTag} · ${camLabel}`,
+              })
+            }
+            className="group relative overflow-hidden rounded-lg border text-left transition-transform hover:scale-[1.01]"
+            style={{ borderColor: 'var(--line-subtle)', background: '#0b1018' }}
+          >
+            <img
+              src={url}
+              alt={`${phaseTag} ${camLabel}`}
+              width={640}
+              height={480}
+              loading="lazy"
+              onError={() =>
+                setFailedUrls((prev) => {
+                  if (prev.has(url)) return prev;
+                  const next = new Set(prev);
+                  next.add(url);
+                  return next;
+                })
+              }
+              className="aspect-[4/3] w-full object-cover"
+            />
+            <span className="absolute bottom-1 left-1 rounded bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 backdrop-blur-sm">
+              {camLabel}
+            </span>
+            <span className="absolute right-1.5 top-1.5 rounded bg-slate-950/70 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
+              <ZoomIn className="h-3 w-3" aria-hidden="true" />
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -322,13 +412,87 @@ export function RoundInspector({
         ) : null}
       </div>
 
-      {/* 1. Primary Narrative: Model Reasoning or Action Intent */}
-      {primaryNarrative ? (
-        <section className="space-y-1.5">
+      {/* STEP 01 · Input & Visual Observation */}
+      {beforeImages.length > 0 || round.state_prompt ? (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{lang === 'en' ? '01 · Observation & Input' : '01 · 输入与视觉观测'}</span>
+            </h3>
+
+            {/* Compact Proprioception / Budget Micro-Pills */}
+            {stateDigest.stepBudget || stateDigest.callBudget ? (
+              <div className="font-mono-metric flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                {stateDigest.leftArrival && stateDigest.rightArrival ? (
+                  <span
+                    className="rounded px-1.5 py-0.5"
+                    style={{ background: 'var(--bg-subtle)' }}
+                    title="Measured arrival error from previous round"
+                  >
+                    Δ {stateDigest.leftArrival} / {stateDigest.rightArrival}
+                  </span>
+                ) : null}
+                {stateDigest.callBudget ? (
+                  <span
+                    className="rounded px-1.5 py-0.5"
+                    style={{ background: 'var(--bg-subtle)' }}
+                  >
+                    {stateDigest.callBudget} calls left
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {beforeImages.length > 0
+            ? renderCameraGrid(beforeImages, lang === 'en' ? 'Before' : '执行前')
+            : null}
+
+          {round.state_prompt ? (
+            <details className="group">
+              <summary
+                className="inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium select-none hover:underline"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                <FileText className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {lang === 'en'
+                    ? 'Inspect full state input prompt (TCP & joints)'
+                    : '展开本轮完整输入状态文本（TCP 位姿与关节角）'}
+                </span>
+                <ChevronDown
+                  className="h-3 w-3 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <pre
+                className="font-mono-metric mt-2 max-h-52 overflow-auto whitespace-pre-wrap rounded-lg border p-3 text-[11px] leading-relaxed"
+                style={{
+                  borderColor: 'var(--line-subtle)',
+                  background: 'var(--bg-page)',
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                {round.state_prompt}
+              </pre>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* STEP 02 · Model Reasoning & Output */}
+      {hasExplicitReasoning || hasExplicitMessage || elevatedFromNote || elevatedFromReason ? (
+        <section className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3
               className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: elevatedFromReason ? 'var(--accent-danger)' : 'var(--accent-primary)' }}
+              style={{
+                color: elevatedFromReason ? 'var(--accent-danger)' : 'var(--accent-primary)',
+              }}
             >
               {elevatedFromReason ? (
                 <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -338,412 +502,385 @@ export function RoundInspector({
               <span>
                 {elevatedFromReason
                   ? lang === 'en'
-                    ? 'Abandonment Rationale'
-                    : '放弃原因'
+                    ? '02 · Abandonment Rationale'
+                    : '02 · 放弃原因'
                   : elevatedFromNote
                     ? lang === 'en'
-                      ? 'Decision Intent'
-                      : '当前轮次意图'
+                      ? '02 · Decision Intent'
+                      : '02 · 决策意图'
                     : lang === 'en'
-                      ? 'Model Reasoning'
-                      : '模型推理链'}
+                      ? '02 · Reasoning & Output'
+                      : '02 · 模型推理与输出'}
               </span>
             </h3>
-            {round.reasoning_kind && rawThought ? (
+            {round.reasoning_kind && hasExplicitReasoning ? (
               <span className="font-mono-metric text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
                 {round.reasoning_kind.replace(/_/g, ' ')}
               </span>
             ) : null}
           </div>
 
-          <div
-            className="max-h-[240px] overflow-y-auto rounded-lg border-l-2 py-2.5 pl-3.5 pr-3 text-[13px] leading-[1.68]"
-            style={{
-              borderLeftColor: elevatedFromReason ? 'var(--accent-danger)' : 'var(--accent-primary)',
-              background: elevatedFromReason
-                ? 'color-mix(in srgb, var(--accent-danger) 7%, transparent)'
-                : 'var(--bg-subtle)',
-              color: 'var(--ink-secondary)',
-            }}
-          >
-            <p className="whitespace-pre-wrap">{renderInlineBold(primaryNarrative)}</p>
-          </div>
+          {hasExplicitReasoning ? (
+            <div
+              className="max-h-[220px] overflow-y-auto rounded-lg border-l-2 py-2.5 pl-3.5 pr-3 text-[13px] leading-[1.68]"
+              style={{
+                borderLeftColor: 'var(--accent-primary)',
+                background: 'var(--bg-subtle)',
+                color: 'var(--ink-secondary)',
+              }}
+            >
+              <p className="whitespace-pre-wrap">{renderInlineBold(round.reasoning!)}</p>
+            </div>
+          ) : null}
+
+          {hasExplicitMessage ? (
+            <div
+              className="max-h-[180px] overflow-y-auto rounded-lg border p-3 text-[13px] leading-[1.65]"
+              style={{
+                borderColor: 'var(--line-subtle)',
+                background: 'var(--bg-page)',
+                color: 'var(--ink-primary)',
+              }}
+            >
+              {hasExplicitReasoning ? (
+                <div
+                  className="mb-1 text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--ink-muted)' }}
+                >
+                  {lang === 'en' ? 'Assistant Output' : '模型文本输出'}
+                </div>
+              ) : null}
+              <p className="whitespace-pre-wrap">{renderInlineBold(round.message!)}</p>
+            </div>
+          ) : null}
+
+          {elevatedFromNote && singleTc?.note ? (
+            <div
+              className="rounded-lg border-l-2 py-2.5 pl-3.5 pr-3 text-[13px] leading-[1.68]"
+              style={{
+                borderLeftColor: 'var(--accent-primary)',
+                background: 'var(--bg-subtle)',
+                color: 'var(--ink-secondary)',
+              }}
+            >
+              <p className="whitespace-pre-wrap">{renderInlineBold(singleTc.note)}</p>
+            </div>
+          ) : null}
+
+          {elevatedFromReason && singleTc?.reason ? (
+            <div
+              className="rounded-lg border-l-2 py-2.5 pl-3.5 pr-3 text-[13px] leading-[1.68]"
+              style={{
+                borderLeftColor: 'var(--accent-danger)',
+                background: 'color-mix(in srgb, var(--accent-danger) 7%, transparent)',
+                color: 'var(--ink-primary)',
+              }}
+            >
+              <p className="whitespace-pre-wrap">{renderInlineBold(singleTc.reason)}</p>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
-      {/* 2. Action Card (Clean Motion Digest + Collapsible 14-DoF Table + Integrated Status) */}
-      {round.tool_calls.map((tc, idx) => {
-        const actionMeta = describeAction(tc, lang);
-        const arms = tc.targets ? splitArmTargets(tc.targets, tc.delta_targets) : null;
-        const leftChips = arms ? summarizeArmMotion(arms.left) : [];
-        const rightChips = arms ? summarizeArmMotion(arms.right) : [];
-        const showNote = Boolean(tc.note && !(elevatedFromNote && idx === 0));
-        const showReason = Boolean(tc.reason && !(elevatedFromReason && idx === 0));
-
-        const toneColor =
-          actionMeta.tone === 'emerald'
-            ? 'var(--accent-emerald)'
-            : actionMeta.tone === 'rose'
-              ? 'var(--accent-danger)'
-              : 'var(--accent-primary)';
-
-        return (
-          <section
-            key={`${tc.name}-${idx}`}
-            className="space-y-3 rounded-xl border p-3.5"
-            style={{
-              borderColor: 'var(--line-subtle)',
-              background: 'var(--bg-page)',
-            }}
+      {/* STEP 03 · Tool Call */}
+      {round.tool_calls.length > 0 ? (
+        <section className="space-y-2">
+          <h3
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--ink-muted)' }}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                {tc.name === 'answer' ? (
-                  <Send className="h-3.5 w-3.5" style={{ color: toneColor }} aria-hidden="true" />
-                ) : tc.name === 'give_up' ? (
-                  <XCircle className="h-3.5 w-3.5" style={{ color: toneColor }} aria-hidden="true" />
-                ) : (
-                  <Move3d className="h-3.5 w-3.5" style={{ color: toneColor }} aria-hidden="true" />
-                )}
-                <span className="text-xs font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                  {actionMeta.title}
-                </span>
-              </div>
-              <code
-                className="font-mono-metric rounded px-1.5 py-0.5 text-[10.5px]"
-                style={{ background: 'var(--bg-subtle)', color: 'var(--ink-muted)' }}
-              >
-                {tc.name}
-              </code>
-            </div>
+            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'en' ? '03 · Tool Call' : '03 · 工具调用'}</span>
+          </h3>
 
-            {showNote ? (
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                {tc.note}
-              </p>
-            ) : null}
+          {round.tool_calls.map((tc, idx) => {
+            const actionMeta = describeAction(tc, lang);
+            const arms = tc.targets ? splitArmTargets(tc.targets, tc.delta_targets) : null;
+            const leftChips = arms ? summarizeArmMotion(arms.left) : [];
+            const rightChips = arms ? summarizeArmMotion(arms.right) : [];
+            const showNote = Boolean(tc.note && !(elevatedFromNote && idx === 0));
+            const showReason = Boolean(tc.reason && !(elevatedFromReason && idx === 0));
 
-            {showReason ? (
-              <p
-                className="rounded-lg p-2.5 text-xs leading-relaxed"
+            const toneColor =
+              actionMeta.tone === 'emerald'
+                ? 'var(--accent-emerald)'
+                : actionMeta.tone === 'rose'
+                  ? 'var(--accent-danger)'
+                  : 'var(--accent-primary)';
+
+            return (
+              <div
+                key={`${tc.name}-${idx}`}
+                className="space-y-3 rounded-xl border p-3.5"
                 style={{
-                  background: 'color-mix(in srgb, var(--accent-danger) 8%, transparent)',
-                  color: 'var(--ink-primary)',
+                  borderColor: 'var(--line-subtle)',
+                  background: 'var(--bg-page)',
                 }}
               >
-                {tc.reason}
-              </p>
-            ) : null}
-
-            {/* Clean Motion Digest Pills (Only Non-Trivial Movements) */}
-            {arms && (arms.left.length > 0 || arms.right.length > 0) ? (
-              <div className="space-y-2.5">
-                <div className="space-y-2">
-                  {[
-                    {
-                      label: lang === 'en' ? 'Left Arm' : '左臂',
-                      chips: leftChips,
-                      hasData: arms.left.length > 0,
-                    },
-                    {
-                      label: lang === 'en' ? 'Right Arm' : '右臂',
-                      chips: rightChips,
-                      hasData: arms.right.length > 0,
-                    },
-                  ]
-                    .filter((side) => side.hasData)
-                    .map((side) => (
-                      <div key={side.label} className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span
-                          className="w-16 shrink-0 text-[11px] font-semibold"
-                          style={{ color: 'var(--ink-muted)' }}
-                        >
-                          {side.label}
-                        </span>
-                        {side.chips.length > 0 ? (
-                          side.chips.map((chip) => (
-                            <span
-                              key={chip.label}
-                              className="font-mono-metric rounded-md px-2 py-0.5 text-[11px] font-medium"
-                              style={{
-                                background: chip.highlight ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                                color: chip.highlight ? 'var(--accent-primary)' : 'var(--ink-secondary)',
-                                border: '1px solid var(--line-subtle)',
-                              }}
-                            >
-                              {chip.label}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                            {lang === 'en' ? 'Hold pose' : '保持原位'}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {tc.name === 'answer' ? (
+                      <Send className="h-3.5 w-3.5" style={{ color: toneColor }} aria-hidden="true" />
+                    ) : tc.name === 'give_up' ? (
+                      <XCircle className="h-3.5 w-3.5" style={{ color: toneColor }} aria-hidden="true" />
+                    ) : (
+                      <Move3d className="h-3.5 w-3.5" style={{ color: toneColor }} aria-hidden="true" />
+                    )}
+                    <span className="text-xs font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                      {actionMeta.title}
+                    </span>
+                  </div>
+                  <code
+                    className="font-mono-metric rounded px-1.5 py-0.5 text-[10.5px]"
+                    style={{ background: 'var(--bg-subtle)', color: 'var(--ink-muted)' }}
+                  >
+                    {tc.name}
+                  </code>
                 </div>
 
-                {/* Collapsible Full 14-DoF Coordinate Table */}
-                <details className="group">
-                  <summary
-                    className="inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium select-none hover:underline"
-                    style={{ color: 'var(--ink-muted)' }}
-                  >
-                    <ChevronDown
-                      className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {lang === 'en'
-                        ? 'Inspect full 14-DoF TCP targets'
-                        : '展开完整 14 维末端目标坐标'}
-                    </span>
-                  </summary>
-                  <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                    {[
-                      { label: lang === 'en' ? 'Left TCP' : '左臂末端', rows: arms.left },
-                      { label: lang === 'en' ? 'Right TCP' : '右臂末端', rows: arms.right },
-                    ]
-                      .filter((side) => side.rows.length > 0)
-                      .map((side) => (
-                        <div
-                          key={side.label}
-                          className="rounded-lg border p-2.5"
-                          style={{
-                            borderColor: 'var(--line-subtle)',
-                            background: 'var(--bg-surface)',
-                          }}
-                        >
-                          <div
-                            className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide"
-                            style={{ color: 'var(--ink-muted)' }}
-                          >
-                            {side.label}
-                          </div>
-                          <div className="space-y-1">
-                            {side.rows.map((r) => {
-                              const moved = r.delta !== undefined && Math.abs(r.delta) >= 0.005;
-                              return (
-                                <div
-                                  key={r.dim}
-                                  className="font-mono-metric flex items-center justify-between text-[11px]"
-                                >
-                                  <span style={{ color: 'var(--ink-muted)' }}>{r.dim}</span>
-                                  <span>
-                                    <strong className="font-medium">
-                                      {formatDimValue(r.dim, r.val)}
-                                    </strong>
-                                    {r.delta !== undefined ? (
-                                      <span
-                                        className="ml-1 text-[10.5px]"
-                                        style={{
-                                          color: moved ? 'var(--accent-primary)' : 'var(--ink-muted)',
-                                        }}
-                                      >
-                                        ({formatDelta(r.dim, r.delta)})
-                                      </span>
-                                    ) : null}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                </details>
-              </div>
-            ) : null}
+                {showNote ? (
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+                    {tc.note}
+                  </p>
+                ) : null}
 
-            {/* Submitted QA Answers */}
-            {tc.answers ? (
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {Object.entries(tc.answers).map(([k, v]) => (
-                  <div
-                    key={k}
-                    className="font-mono-metric flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--line-subtle)',
-                      background: 'var(--bg-surface)',
-                    }}
-                  >
-                    <span className="truncate pr-2" style={{ color: 'var(--ink-secondary)' }}>
-                      {humanizeAnswerKey(k)}
-                    </span>
-                    <strong className="shrink-0 font-bold" style={{ color: 'var(--accent-emerald)' }}>
-                      {String(v)}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Integrated Compact Planner & Feedback Footer (only on last tool call) */}
-            {idx === round.tool_calls.length - 1 && (allPlannedOk || hasDiagnostics) ? (
-              <div
-                className="border-t pt-2.5 text-[11.5px]"
-                style={{ borderColor: 'var(--line-subtle)' }}
-              >
-                {hasDiagnostics ? (
-                  <div
-                    className="space-y-1.5 rounded-lg p-2.5"
+                {showReason ? (
+                  <p
+                    className="rounded-lg p-2.5 text-xs leading-relaxed"
                     style={{
                       background: 'color-mix(in srgb, var(--accent-danger) 8%, transparent)',
                       color: 'var(--ink-primary)',
                     }}
                   >
-                    {failedPlans.length > 0 ? (
-                      <div className="font-mono-metric flex flex-wrap gap-1.5 text-[11px]">
-                        {round.planning.map((p, i) => (
-                          <span
-                            key={`${p.arm}-${i}`}
-                            className="rounded px-1.5 py-0.5 font-medium"
-                            style={{
-                              background:
-                                p.status === 'Success'
-                                  ? 'color-mix(in srgb, var(--accent-emerald) 14%, transparent)'
-                                  : 'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
-                              color:
-                                p.status === 'Success'
-                                  ? 'var(--accent-emerald)'
-                                  : 'var(--accent-danger)',
-                            }}
-                          >
-                            cuRobo {p.arm}: {p.status}
-                          </span>
+                    {tc.reason}
+                  </p>
+                ) : null}
+
+                {/* Motion Digest Pills + Collapsible 14-DoF Coordinate Table */}
+                {arms && (arms.left.length > 0 || arms.right.length > 0) ? (
+                  <div className="space-y-2.5">
+                    <div className="space-y-2">
+                      {[
+                        {
+                          label: lang === 'en' ? 'Left Arm' : '左臂',
+                          chips: leftChips,
+                          hasData: arms.left.length > 0,
+                        },
+                        {
+                          label: lang === 'en' ? 'Right Arm' : '右臂',
+                          chips: rightChips,
+                          hasData: arms.right.length > 0,
+                        },
+                      ]
+                        .filter((side) => side.hasData)
+                        .map((side) => (
+                          <div key={side.label} className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span
+                              className="w-16 shrink-0 text-[11px] font-semibold"
+                              style={{ color: 'var(--ink-muted)' }}
+                            >
+                              {side.label}
+                            </span>
+                            {side.chips.length > 0 ? (
+                              side.chips.map((chip) => (
+                                <span
+                                  key={chip.label}
+                                  className="font-mono-metric rounded-md px-2 py-0.5 text-[11px] font-medium"
+                                  style={{
+                                    background: chip.highlight ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                                    color: chip.highlight ? 'var(--accent-primary)' : 'var(--ink-secondary)',
+                                    border: '1px solid var(--line-subtle)',
+                                  }}
+                                >
+                                  {chip.label}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                                {lang === 'en' ? 'Hold pose' : '保持原位'}
+                              </span>
+                            )}
+                          </div>
                         ))}
+                    </div>
+
+                    <details className="group">
+                      <summary
+                        className="inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium select-none hover:underline"
+                        style={{ color: 'var(--ink-muted)' }}
+                      >
+                        <ChevronDown
+                          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {lang === 'en'
+                            ? 'Inspect full 14-DoF TCP targets'
+                            : '展开完整 14 维末端目标坐标'}
+                        </span>
+                      </summary>
+                      <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                        {[
+                          { label: lang === 'en' ? 'Left TCP' : '左臂末端', rows: arms.left },
+                          { label: lang === 'en' ? 'Right TCP' : '右臂末端', rows: arms.right },
+                        ]
+                          .filter((side) => side.rows.length > 0)
+                          .map((side) => (
+                            <div
+                              key={side.label}
+                              className="rounded-lg border p-2.5"
+                              style={{
+                                borderColor: 'var(--line-subtle)',
+                                background: 'var(--bg-surface)',
+                              }}
+                            >
+                              <div
+                                className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide"
+                                style={{ color: 'var(--ink-muted)' }}
+                              >
+                                {side.label}
+                              </div>
+                              <div className="space-y-1">
+                                {side.rows.map((r) => {
+                                  const moved = r.delta !== undefined && Math.abs(r.delta) >= 0.005;
+                                  return (
+                                    <div
+                                      key={r.dim}
+                                      className="font-mono-metric flex items-center justify-between text-[11px]"
+                                    >
+                                      <span style={{ color: 'var(--ink-muted)' }}>{r.dim}</span>
+                                      <span>
+                                        <strong className="font-medium">
+                                          {formatDimValue(r.dim, r.val)}
+                                        </strong>
+                                        {r.delta !== undefined ? (
+                                          <span
+                                            className="ml-1 text-[10.5px]"
+                                            style={{
+                                              color: moved ? 'var(--accent-primary)' : 'var(--ink-muted)',
+                                            }}
+                                          >
+                                            ({formatDelta(r.dim, r.delta)})
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
                       </div>
-                    ) : null}
-                    {errorFeedback.map((fb, i) => (
-                      <p key={i} className="leading-relaxed">
-                        <strong
-                          className="font-mono-metric mr-1 uppercase"
-                          style={{ color: 'var(--accent-danger)' }}
-                        >
-                          {fb.status}:
+                    </details>
+                  </div>
+                ) : null}
+
+                {/* Submitted QA Answers */}
+                {tc.answers ? (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {Object.entries(tc.answers).map(([k, v]) => (
+                      <div
+                        key={k}
+                        className="font-mono-metric flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs"
+                        style={{
+                          borderColor: 'var(--line-subtle)',
+                          background: 'var(--bg-surface)',
+                        }}
+                      >
+                        <span className="truncate pr-2" style={{ color: 'var(--ink-secondary)' }}>
+                          {humanizeAnswerKey(k)}
+                        </span>
+                        <strong className="shrink-0 font-bold" style={{ color: 'var(--accent-emerald)' }}>
+                          {String(v)}
                         </strong>
-                        {fb.message}
-                      </p>
+                      </div>
                     ))}
                   </div>
-                ) : (
-                  <div
-                    className="flex flex-wrap items-center gap-1.5"
-                    style={{ color: 'var(--accent-emerald)' }}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="font-medium">
-                      {lang === 'en'
-                        ? `cuRobo planned (${round.planning.map((p) => p.arm).join(' + ')}) · ${round.executed_steps} steps executed`
-                        : `cuRobo 规划成功（${round.planning.map((p) => p.arm).join(' + ')}）· 执行 ${round.executed_steps} 步`}
-                    </span>
-                  </div>
-                )}
+                ) : null}
               </div>
-            ) : null}
-          </section>
-        );
-      })}
+            );
+          })}
+        </section>
+      ) : null}
 
-      {/* 3. High-Res Camera Keyframes (Supports both bundled frames/ and packed frames.bin Range loading) */}
-      {resolvedImages.length > 0 ? (
-        <section className="space-y-2 pt-1">
-          <div className="flex items-center justify-between gap-2">
-            <h3
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--ink-muted)' }}
+      {/* STEP 04 · Execution Result & Post-Action Observation */}
+      {round.planning.length > 0 || round.tool_feedback.length > 0 || afterImages.length > 0 ? (
+        <section className="space-y-2">
+          <h3
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: hasDiagnostics ? 'var(--accent-danger)' : 'var(--accent-emerald)' }}
+          >
+            {hasDiagnostics ? (
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{lang === 'en' ? '04 · Execution Result' : '04 · 执行结果'}</span>
+          </h3>
+
+          {(round.planning.length > 0 || round.tool_feedback.length > 0) ? (
+            <div
+              className="space-y-2 rounded-xl border p-3 text-xs"
+              style={{
+                borderColor: hasDiagnostics
+                  ? 'color-mix(in srgb, var(--accent-danger) 30%, transparent)'
+                  : 'var(--line-subtle)',
+                background: hasDiagnostics
+                  ? 'color-mix(in srgb, var(--accent-danger) 6%, transparent)'
+                  : 'var(--bg-page)',
+              }}
             >
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'en' ? 'Camera Keyframes' : '三视角关键帧'}</span>
-            </h3>
-
-            {round.after_images.length > 0 ? (
-              <div
-                className="inline-flex rounded-full border p-0.5 text-[11px]"
-                style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-subtle)' }}
-                role="group"
-                aria-label={lang === 'en' ? 'Observation timing' : '观测时机'}
-              >
-                <button
-                  type="button"
-                  aria-pressed={!showAfter}
-                  onClick={() => setShowAfter(false)}
-                  className="rounded-full px-2.5 py-0.5 font-medium transition-colors"
-                  style={{
-                    background: !showAfter ? 'var(--bg-surface)' : 'transparent',
-                    color: !showAfter ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                  }}
-                >
-                  {lang === 'en' ? 'Before' : '执行前'}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={showAfter}
-                  onClick={() => setShowAfter(true)}
-                  className="rounded-full px-2.5 py-0.5 font-medium transition-colors"
-                  style={{
-                    background: showAfter ? 'var(--bg-surface)' : 'transparent',
-                    color: showAfter ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                  }}
-                >
-                  {lang === 'en' ? 'After' : '执行后'}
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            {resolvedImages.map(({ img, url, loading }) => {
-              const camLabel = CAMERA_LABELS[img.camera]?.[lang] ?? img.camera;
-              if (loading || !url) {
-                return (
-                  <div
-                    key={`${img.camera}-${img.path}`}
-                    className="relative aspect-[4/3] animate-pulse overflow-hidden rounded-lg border"
-                    style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-subtle)' }}
-                  >
-                    <span className="absolute bottom-1 left-1 rounded bg-slate-950/60 px-1.5 py-0.5 text-[10px] font-medium text-slate-200">
-                      {camLabel}
+              {round.planning.length > 0 ? (
+                <div className="font-mono-metric flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {round.planning.map((p, i) => {
+                    const ok = p.status === 'Success';
+                    return (
+                      <span
+                        key={`${p.arm}-${i}`}
+                        className="rounded-md px-2 py-0.5 font-medium"
+                        style={{
+                          background: ok
+                            ? 'color-mix(in srgb, var(--accent-emerald) 12%, transparent)'
+                            : 'color-mix(in srgb, var(--accent-danger) 14%, transparent)',
+                          color: ok ? 'var(--accent-emerald)' : 'var(--accent-danger)',
+                        }}
+                      >
+                        cuRobo {p.arm}: {p.status}
+                      </span>
+                    );
+                  })}
+                  {round.executed_steps > 0 ? (
+                    <span style={{ color: 'var(--ink-muted)' }}>
+                      · {round.executed_steps} steps
                     </span>
-                  </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {round.tool_feedback.map((fb, i) => {
+                const isErr = fb.status.toLowerCase() !== 'accepted';
+                return (
+                  <p
+                    key={i}
+                    className="leading-relaxed"
+                    style={{ color: isErr ? 'var(--ink-primary)' : 'var(--ink-secondary)' }}
+                  >
+                    <strong
+                      className="font-mono-metric mr-1.5 text-[11px] uppercase"
+                      style={{ color: isErr ? 'var(--accent-danger)' : 'var(--accent-emerald)' }}
+                    >
+                      {fb.status}:
+                    </strong>
+                    {fb.message}
+                  </p>
                 );
-              }
-              return (
-                <button
-                  key={`${img.camera}-${img.path}`}
-                  type="button"
-                  onClick={() =>
-                    setLightbox({ src: url, label: `Round ${round.round} · ${camLabel}` })
-                  }
-                  className="group relative overflow-hidden rounded-lg border text-left transition-transform hover:scale-[1.01]"
-                  style={{ borderColor: 'var(--line-subtle)', background: '#0b1018' }}
-                >
-                  <img
-                    src={url}
-                    alt={camLabel}
-                    width={640}
-                    height={480}
-                    loading="lazy"
-                    onError={() =>
-                      setFailedUrls((prev) => {
-                        if (prev.has(url)) return prev;
-                        const next = new Set(prev);
-                        next.add(url);
-                        return next;
-                      })
-                    }
-                    className="aspect-[4/3] w-full object-cover"
-                  />
-                  <span className="absolute bottom-1 left-1 rounded bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 backdrop-blur-sm">
-                    {camLabel}
-                  </span>
-                  <span className="absolute right-1.5 top-1.5 rounded bg-slate-950/70 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                    <ZoomIn className="h-3 w-3" aria-hidden="true" />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+              })}
+            </div>
+          ) : null}
+
+          {afterImages.length > 0
+            ? renderCameraGrid(afterImages, lang === 'en' ? 'After' : '执行后')
+            : null}
         </section>
       ) : null}
 
