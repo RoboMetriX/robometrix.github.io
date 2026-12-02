@@ -13,6 +13,7 @@ Privacy guarantees:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import math
 import re
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from statistics import fmean
 from typing import Any
@@ -494,24 +496,38 @@ def parse_timeline_summary_and_rounds(
     return summary, rounds
 
 
+VIDEO_DIM_RE = re.compile(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})(?:[\s,\[])")
+
+
 def _probe_video_dimensions(video_path: Path) -> tuple[int, int] | None:
     ffprobe = shutil.which("ffprobe")
-    if not ffprobe:
-        return None
-    try:
-        res = subprocess.run(
-            [
-                ffprobe, "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x",
-                str(video_path),
-            ],
-            capture_output=True, text=True, check=True,
-        )
-        parts = res.stdout.strip().splitlines()[0].split("x")
-        if len(parts) == 2:
-            return int(parts[0]), int(parts[1])
-    except (subprocess.CalledProcessError, ValueError, IndexError, OSError):
-        return None
+    if ffprobe:
+        try:
+            res = subprocess.run(
+                [
+                    ffprobe, "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x",
+                    str(video_path),
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            parts = res.stdout.strip().splitlines()[0].split("x")
+            if len(parts) == 2:
+                return int(parts[0]), int(parts[1])
+        except (subprocess.CalledProcessError, ValueError, IndexError, OSError):
+            return None
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        try:
+            res = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", str(video_path)],
+                capture_output=True, text=True, check=False,
+            )
+            m = VIDEO_DIM_RE.search(res.stderr)
+            if m:
+                return int(m.group(1)), int(m.group(2))
+        except (ValueError, OSError):
+            return None
     return None
 
 
@@ -528,19 +544,217 @@ def make_task_cover(ep_dir: Path, dest_path: Path) -> bool:
     return False
 
 
+def _process_episode(job: dict[str, Any]) -> dict[str, Any]:
+    model: dict[str, str] = job["model"]
+    raw_mode: str = job["raw_mode"]
+    proto: str = job["proto"]
+    task_id: str = job["task_id"]
+    category: str = job["category"]
+    seed: int = job["seed"]
+    ep_dir = Path(job["ep_dir"])
+    output_dir = Path(job["output_dir"])
+    task_covers_dir = Path(job["task_covers_dir"]) if job["task_covers_dir"] else None
+    should_bundle: bool = job["should_bundle"]
+    strip_header: bool = job["strip_header"]
+    ffmpeg_threads: int = job["ffmpeg_threads"]
+
+    res_path = ep_dir / "result.json"
+    result = json.loads(res_path.read_text(encoding="utf-8"))
+    scored = compute_episode_score(result, task_id, raw_mode)
+    ep_id = f"{model['id']}__{proto}__{task_id}__seed-{seed}"
+    video_source = (ep_dir / "video.mp4").resolve()
+    has_video = video_source.is_relative_to(ep_dir.resolve()) and video_source.is_file()
+
+    if task_covers_dir is not None and model["id"] == "gpt-6-astra" and raw_mode == "original" and seed == 100:
+        make_task_cover(ep_dir, task_covers_dir / f"{task_id}.jpg")
+
+    bundle_dir = output_dir / "episodes" / model["id"] / proto / task_id / f"seed-{seed}"
+    media_dir = (bundle_dir / "frames") if should_bundle else None
+    tl_summary, rounds = parse_timeline_summary_and_rounds(ep_dir, export_media_dir=media_dir)
+
+    usage = result.get("usage") or {}
+    term = result.get("termination") or {}
+    term_reason = _sanitize_text(term.get("reason")) or _sanitize_text(result.get("status")) or "completed"
+    if tl_summary["has_give_up"]:
+        term_reason = "give_up"
+
+    tags = list(CURATED_TAGS.get(ep_id, []))
+    if not scored["hard_constraints_passed"] and proto == "execution":
+        tags.append("hard-constraint-fail")
+    if tl_summary["has_give_up"]:
+        tags.append("give-up")
+    if tl_summary["planning_failures"] > 0:
+        tags.append("planning-rejected")
+    if scored["score"] >= 90.0:
+        tags.append("high-score")
+
+    raw_metrics = (result.get("evaluation") or {}).get("metrics") or {}
+    clean_metrics = {
+        _sanitize_text(k): (round(v, 4) if isinstance(v, float) else _sanitize_json(v))
+        for k, v in raw_metrics.items()
+        if isinstance(v, (int, float, str, bool)) or v is None
+    }
+    failure_reason = _sanitize_text((result.get("evaluation") or {}).get("failure_reason"))
+
+    entry = {
+        "id": ep_id,
+        "model_id": model["id"],
+        "model_label": model["label"],
+        "model_short": model["short"],
+        "family": model["family"],
+        "reasoning_effort": model["effort"],
+        "protocol": proto,
+        "category": category,
+        "task_id": task_id,
+        "seed": seed,
+        "score": scored["score"],
+        "success": scored["success"],
+        "scored_success": scored["scored_success"],
+        "hard_constraints_passed": scored["hard_constraints_passed"],
+        "rounds": tl_summary["rounds_count"],
+        "steps": int(result.get("steps", 0)),
+        "total_tokens": int(usage.get("total_tokens", 0) or 0),
+        "reasoning_tokens": int(usage.get("reasoning_tokens", 0) or 0),
+        "wall_time_s": round(float(result.get("wall_time_s") or 0.0), 1),
+        "termination_reason": term_reason,
+        "planning_failures": tl_summary["planning_failures"],
+        "tool_errors": tl_summary["tool_errors"],
+        "has_video": has_video,
+        "video_duration_s": tl_summary["video_duration_s"],
+        "bundled": should_bundle,
+        "tags": sorted(set(tags)),
+        "errors": scored["errors"],
+        "component_scores": scored["component_scores"],
+        "hard_constraints": scored["hard_constraints"],
+        "failure_reason": failure_reason,
+        "instruction": tl_summary["instruction"],
+    }
+
+    if should_bundle:
+        bundle_dir.mkdir(parents=True, exist_ok=True)
+        ffmpeg = shutil.which("ffmpeg")
+        dst_vid = bundle_dir / "video.mp4"
+        video_ok = False
+        if has_video:
+            if strip_header:
+                if not ffmpeg:
+                    raise RuntimeError(
+                        "ffmpeg is required to strip legacy video headers; install ffmpeg or pass --no-strip-header"
+                    )
+                dims = _probe_video_dimensions(video_source)
+                if dims is None:
+                    print(f"WARNING: unreadable video dimensions for {ep_id}; marking video unavailable", file=sys.stderr)
+                else:
+                    try:
+                        if dims == (1280, 720):
+                            subprocess.run(
+                                [
+                                    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                                    "-threads", str(ffmpeg_threads),
+                                    "-i", str(video_source),
+                                    "-vf", "crop=iw:ih-48:0:48",
+                                    "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
+                                    str(dst_vid),
+                                ],
+                                check=True,
+                            )
+                            video_ok = dst_vid.is_file()
+                        else:
+                            shutil.copy2(video_source, dst_vid)
+                            video_ok = dst_vid.is_file()
+                    except (subprocess.CalledProcessError, OSError) as err:
+                        print(f"WARNING: failed to process video for {ep_id}: {err}", file=sys.stderr)
+                        dst_vid.unlink(missing_ok=True)
+            else:
+                shutil.copy2(video_source, dst_vid)
+                video_ok = dst_vid.is_file()
+        poster_path = bundle_dir / "poster.jpg"
+        has_poster = False
+        if video_ok and ffmpeg and dst_vid.is_file():
+            try:
+                subprocess.run(
+                    [
+                        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                        "-threads", "1",
+                        "-i", str(dst_vid),
+                        "-frames:v", "1", "-q:v", "3",
+                        str(poster_path),
+                    ],
+                    check=True,
+                )
+                has_poster = poster_path.is_file()
+            except (subprocess.CalledProcessError, OSError) as err:
+                print(f"WARNING: failed to extract poster for {ep_id}: {err}", file=sys.stderr)
+                poster_path.unlink(missing_ok=True)
+        if not has_poster:
+            has_poster = make_task_cover(ep_dir, poster_path)
+        if not video_ok:
+            entry["has_video"] = False
+        timeline_doc = {
+            "id": ep_id,
+            "model_id": model["id"],
+            "model_label": model["label"],
+            "reasoning_effort": model["effort"],
+            "protocol": proto,
+            "category": category,
+            "task_id": task_id,
+            "seed": seed,
+            "robot": tl_summary["robot"],
+            "instruction": tl_summary["instruction"],
+            "control_dt_s": tl_summary["control_dt_s"],
+            "score": scored["score"],
+            "success": scored["success"],
+            "scored_success": scored["scored_success"],
+            "hard_constraints_passed": scored["hard_constraints_passed"],
+            "hard_constraints": scored["hard_constraints"],
+            "metrics": clean_metrics,
+            "errors": scored["errors"],
+            "component_scores": scored["component_scores"],
+            "failure_reason": failure_reason,
+            "termination_reason": term_reason,
+            "steps": int(result.get("steps", 0)),
+            "verification_steps": int(result.get("verification_steps", 0)),
+            "wall_time_s": round(float(result.get("wall_time_s") or 0.0), 1),
+            "tokens": {
+                "input": int(usage.get("input_tokens", 0) or 0),
+                "cached_input": int(usage.get("cached_input_tokens", 0) or 0),
+                "output": int(usage.get("output_tokens", 0) or 0),
+                "reasoning": int(usage.get("reasoning_tokens", 0) or 0),
+                "total": int(usage.get("total_tokens", 0) or 0),
+            },
+            "video": "video.mp4" if video_ok else None,
+            "poster": "poster.jpg" if has_poster else None,
+            "video_duration_s": tl_summary["video_duration_s"],
+            "system_prompt": tl_summary["system_prompt"],
+            "tools": tl_summary["tools"],
+            "rounds": rounds,
+        }
+        (bundle_dir / "timeline.json").write_text(
+            json.dumps(timeline_doc, allow_nan=False, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+
+    return entry
+
+
 def export_bundle(
     source_root: Path,
     output_dir: Path,
     task_covers_dir: Path | None,
     bundle_mode: str,
     strip_header: bool = True,
+    workers: int = 1,
 ) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
+    if strip_header and bundle_mode != "none" and not shutil.which("ffmpeg"):
+        raise RuntimeError(
+            "ffmpeg is required to strip legacy video headers; install ffmpeg or pass --no-strip-header"
+        )
 
     curated_set = set(CURATED_EPISODE_IDS)
-    episodes_index: list[dict[str, Any]] = []
-    # For verification against paper tables
-    cat_check: dict[tuple[str, str], dict[str, list[float]]] = {}
+    jobs: list[dict[str, Any]] = []
+    ffmpeg_threads = 2 if workers > 1 else 0
 
     for model in MODELS:
         for raw_mode, proto in (("original", "execution"), ("qa", "qa")):
@@ -552,193 +766,61 @@ def export_bundle(
             for task_id, category in sorted(TASK_TO_CATEGORY.items()):
                 for seed in range(100, 110):
                     ep_dir = ep_root / task_id / f"seed-{seed}"
-                    res_path = ep_dir / "result.json"
-                    if not res_path.exists():
-                        print(f"ERROR: missing {res_path}", file=sys.stderr)
+                    if not (ep_dir / "result.json").exists():
+                        print(f"ERROR: missing {ep_dir / 'result.json'}", file=sys.stderr)
                         return 1
-                    result = json.loads(res_path.read_text(encoding="utf-8"))
-                    scored = compute_episode_score(result, task_id, raw_mode)
                     ep_id = f"{model['id']}__{proto}__{task_id}__seed-{seed}"
-                    video_source = (ep_dir / "video.mp4").resolve()
-                    has_video = video_source.is_relative_to(ep_dir.resolve()) and video_source.is_file()
-
                     should_bundle = (
                         bundle_mode == "all"
                         or (bundle_mode == "curated" and ep_id in curated_set)
                     )
-
-                    if task_covers_dir is not None and model["id"] == "gpt-6-astra" and raw_mode == "original" and seed == 100:
-                        make_task_cover(ep_dir, task_covers_dir / f"{task_id}.jpg")
-
-                    bundle_dir = output_dir / "episodes" / model["id"] / proto / task_id / f"seed-{seed}"
-                    media_dir = (bundle_dir / "frames") if should_bundle else None
-                    tl_summary, rounds = parse_timeline_summary_and_rounds(ep_dir, export_media_dir=media_dir)
-
-                    usage = result.get("usage") or {}
-                    term = result.get("termination") or {}
-                    term_reason = _sanitize_text(term.get("reason")) or _sanitize_text(result.get("status")) or "completed"
-                    if tl_summary["has_give_up"]:
-                        term_reason = "give_up"
-
-                    tags = list(CURATED_TAGS.get(ep_id, []))
-                    if not scored["hard_constraints_passed"] and proto == "execution":
-                        tags.append("hard-constraint-fail")
-                    if tl_summary["has_give_up"]:
-                        tags.append("give-up")
-                    if tl_summary["planning_failures"] > 0:
-                        tags.append("planning-rejected")
-                    if scored["score"] >= 90.0:
-                        tags.append("high-score")
-
-                    # Sanitize metrics (numeric/string/bool only)
-                    raw_metrics = (result.get("evaluation") or {}).get("metrics") or {}
-                    clean_metrics = {
-                        _sanitize_text(k): (round(v, 4) if isinstance(v, float) else _sanitize_json(v))
-                        for k, v in raw_metrics.items()
-                        if isinstance(v, (int, float, str, bool)) or v is None
-                    }
-                    failure_reason = _sanitize_text((result.get("evaluation") or {}).get("failure_reason"))
-
-                    entry = {
-                        "id": ep_id,
-                        "model_id": model["id"],
-                        "model_label": model["label"],
-                        "model_short": model["short"],
-                        "family": model["family"],
-                        "reasoning_effort": model["effort"],
-                        "protocol": proto,
-                        "category": category,
+                    jobs.append({
+                        "model": model,
+                        "raw_mode": raw_mode,
+                        "proto": proto,
                         "task_id": task_id,
+                        "category": category,
                         "seed": seed,
-                        "score": scored["score"],
-                        "success": scored["success"],
-                        "scored_success": scored["scored_success"],
-                        "hard_constraints_passed": scored["hard_constraints_passed"],
-                        "rounds": tl_summary["rounds_count"],
-                        "steps": int(result.get("steps", 0)),
-                        "total_tokens": int(usage.get("total_tokens", 0) or 0),
-                        "reasoning_tokens": int(usage.get("reasoning_tokens", 0) or 0),
-                        "wall_time_s": round(float(result.get("wall_time_s") or 0.0), 1),
-                        "termination_reason": term_reason,
-                        "planning_failures": tl_summary["planning_failures"],
-                        "tool_errors": tl_summary["tool_errors"],
-                        "has_video": has_video,
-                        "video_duration_s": tl_summary["video_duration_s"],
-                        "bundled": should_bundle,
-                        "tags": sorted(set(tags)),
-                        "errors": scored["errors"],
-                        "component_scores": scored["component_scores"],
-                        "hard_constraints": scored["hard_constraints"],
-                        "failure_reason": failure_reason,
-                        "instruction": tl_summary["instruction"],
-                    }
-                    episodes_index.append(entry)
+                        "ep_dir": str(ep_dir),
+                        "output_dir": str(output_dir),
+                        "task_covers_dir": str(task_covers_dir) if task_covers_dir is not None else None,
+                        "should_bundle": should_bundle,
+                        "strip_header": strip_header,
+                        "ffmpeg_threads": ffmpeg_threads,
+                    })
 
-                    key = (model["id"], proto)
-                    cat_check.setdefault(key, {}).setdefault(task_id, []).append(scored["score"])
+    total = len(jobs)
+    t0 = time.monotonic()
+    episodes_index: list[dict[str, Any]] = [{}] * total
 
-                    if should_bundle:
-                        bundle_dir.mkdir(parents=True, exist_ok=True)
-                        ffmpeg = shutil.which("ffmpeg")
-                        dst_vid = bundle_dir / "video.mp4"
-                        video_ok = False
-                        if has_video:
-                            if strip_header:
-                                if not ffmpeg or not shutil.which("ffprobe"):
-                                    raise RuntimeError(
-                                        "ffmpeg and ffprobe are required to strip legacy video headers; install both or pass --no-strip-header"
-                                    )
-                                dims = _probe_video_dimensions(video_source)
-                                if dims is None:
-                                    print(f"WARNING: unreadable video dimensions for {ep_id}; marking video unavailable", file=sys.stderr)
-                                else:
-                                    try:
-                                        if dims == (1280, 720):
-                                            subprocess.run(
-                                                [
-                                                    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                                                    "-i", str(video_source),
-                                                    "-vf", "crop=iw:ih-48:0:48",
-                                                    "-c:v", "libx264", "-preset", "fast", "-crf", "23",
-                                                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
-                                                    str(dst_vid),
-                                                ],
-                                                check=True,
-                                            )
-                                            video_ok = dst_vid.is_file()
-                                        else:
-                                            shutil.copy2(video_source, dst_vid)
-                                            video_ok = dst_vid.is_file()
-                                    except (subprocess.CalledProcessError, OSError) as err:
-                                        print(f"WARNING: failed to process video for {ep_id}: {err}", file=sys.stderr)
-                                        dst_vid.unlink(missing_ok=True)
-                            else:
-                                shutil.copy2(video_source, dst_vid)
-                                video_ok = dst_vid.is_file()
-                        poster_path = bundle_dir / "poster.jpg"
-                        has_poster = False
-                        if video_ok and ffmpeg and dst_vid.is_file():
-                            try:
-                                subprocess.run(
-                                    [
-                                        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                                        "-i", str(dst_vid),
-                                        "-frames:v", "1", "-q:v", "3",
-                                        str(poster_path),
-                                    ],
-                                    check=True,
-                                )
-                                has_poster = poster_path.is_file()
-                            except (subprocess.CalledProcessError, OSError) as err:
-                                print(f"WARNING: failed to extract poster for {ep_id}: {err}", file=sys.stderr)
-                                poster_path.unlink(missing_ok=True)
-                        if not has_poster:
-                            has_poster = make_task_cover(ep_dir, poster_path)
-                        if not video_ok:
-                            entry["has_video"] = False
-                        timeline_doc = {
-                            "id": ep_id,
-                            "model_id": model["id"],
-                            "model_label": model["label"],
-                            "reasoning_effort": model["effort"],
-                            "protocol": proto,
-                            "category": category,
-                            "task_id": task_id,
-                            "seed": seed,
-                            "robot": tl_summary["robot"],
-                            "instruction": tl_summary["instruction"],
-                            "control_dt_s": tl_summary["control_dt_s"],
-                            "score": scored["score"],
-                            "success": scored["success"],
-                            "scored_success": scored["scored_success"],
-                            "hard_constraints_passed": scored["hard_constraints_passed"],
-                            "hard_constraints": scored["hard_constraints"],
-                            "metrics": clean_metrics,
-                            "errors": scored["errors"],
-                            "component_scores": scored["component_scores"],
-                            "failure_reason": failure_reason,
-                            "termination_reason": term_reason,
-                            "steps": int(result.get("steps", 0)),
-                            "verification_steps": int(result.get("verification_steps", 0)),
-                            "wall_time_s": round(float(result.get("wall_time_s") or 0.0), 1),
-                            "tokens": {
-                                "input": int(usage.get("input_tokens", 0) or 0),
-                                "cached_input": int(usage.get("cached_input_tokens", 0) or 0),
-                                "output": int(usage.get("output_tokens", 0) or 0),
-                                "reasoning": int(usage.get("reasoning_tokens", 0) or 0),
-                                "total": int(usage.get("total_tokens", 0) or 0),
-                            },
-                            "video": "video.mp4" if video_ok else None,
-                            "poster": "poster.jpg" if has_poster else None,
-                            "video_duration_s": tl_summary["video_duration_s"],
-                            "system_prompt": tl_summary["system_prompt"],
-                            "tools": tl_summary["tools"],
-                            "rounds": rounds,
-                        }
-                        (bundle_dir / "timeline.json").write_text(
-                            json.dumps(timeline_doc, allow_nan=False, ensure_ascii=False, separators=(",", ":")),
-                            encoding="utf-8",
-                        )
+    if workers <= 1:
+        for idx, job in enumerate(jobs):
+            episodes_index[idx] = _process_episode(job)
+            if (idx + 1) % 200 == 0 or idx + 1 == total:
+                elapsed = time.monotonic() - t0
+                print(f"[{idx + 1}/{total}] {(idx + 1) / total * 100:5.1f}% elapsed={elapsed:.1f}s", flush=True)
+    else:
+        completed = 0
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            future_to_idx = {pool.submit(_process_episode, job): idx for idx, job in enumerate(jobs)}
+            for fut in concurrent.futures.as_completed(future_to_idx):
+                idx = future_to_idx[fut]
+                episodes_index[idx] = fut.result()
+                completed += 1
+                if completed % 200 == 0 or completed == total:
+                    elapsed = time.monotonic() - t0
+                    rate = completed / max(elapsed, 0.1)
+                    eta = (total - completed) / max(rate, 0.01)
+                    print(
+                        f"[{completed}/{total}] {completed / total * 100:5.1f}% "
+                        f"elapsed={elapsed:.1f}s rate={rate:.1f} ep/s eta={eta:.0f}s",
+                        flush=True,
+                    )
+
+    cat_check: dict[tuple[str, str], dict[str, list[float]]] = {}
+    for entry in episodes_index:
+        key = (entry["model_id"], entry["protocol"])
+        cat_check.setdefault(key, {}).setdefault(entry["task_id"], []).append(entry["score"])
 
     index_payload = {
         "schema_version": 1,
@@ -774,6 +856,8 @@ def main() -> int:
                         help="Which episodes to export full timeline.json + video.mp4 + frames for.")
     parser.add_argument("--no-strip-header", action="store_true",
                         help="Keep original 1280x720 video instead of cropping the top 48px legacy title bar.")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Number of parallel worker processes (default: 1).")
     args = parser.parse_args()
 
     source_root = args.source_root.resolve()
@@ -796,7 +880,14 @@ def main() -> int:
                 staged_covers = (
                     bundle / covers.relative_to(destination) if covers.is_relative_to(destination) else staging / "covers"
                 )
-            status = export_bundle(source_root, bundle, staged_covers, args.bundle_mode, strip_header=not args.no_strip_header)
+            status = export_bundle(
+                source_root,
+                bundle,
+                staged_covers,
+                args.bundle_mode,
+                strip_header=not args.no_strip_header,
+                workers=max(1, args.workers),
+            )
             if status != 0:
                 return status
             if covers is not None and staged_covers == staging / "covers" and staged_covers.is_dir():

@@ -172,13 +172,19 @@ export function RoundInspector({
 }: RoundInspectorProps) {
   const [lightbox, setLightbox] = useState<{ src: string; label: string } | null>(null);
   const [showAfter, setShowAfter] = useState(false);
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
 
   useLayoutEffect(() => {
     setShowAfter(false);
+    setFailedUrls(new Set());
   }, [basePath, round]);
 
   const activeImages =
     showAfter && round.after_images.length > 0 ? round.after_images : round.images;
+  const visibleImages = activeImages.filter((img) => {
+    const url = episodeAssetUrl(basePath, img.path);
+    return Boolean(url && !failedUrls.has(url));
+  });
 
   // Elevate primary narrative: use reasoning/message first; if absent, elevate single tool note/reason
   const rawThought = round.reasoning || round.message;
@@ -580,8 +586,8 @@ export function RoundInspector({
         );
       })}
 
-      {/* 3. High-Res Camera Keyframes (Compact Strip Below Narrative) */}
-      {activeImages.length > 0 ? (
+      {/* 3. High-Res Camera Keyframes (Compact Strip Below Narrative; auto-hides if frames/ omitted on remote archive) */}
+      {visibleImages.length > 0 ? (
         <section className="space-y-2 pt-1">
           <div className="flex items-center justify-between gap-2">
             <h3
@@ -628,7 +634,7 @@ export function RoundInspector({
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            {activeImages.map((img) => {
+            {visibleImages.map((img) => {
               const url = episodeAssetUrl(basePath, img.path);
               if (!url) return null;
               const camLabel = CAMERA_LABELS[img.camera]?.[lang] ?? img.camera;
@@ -648,6 +654,14 @@ export function RoundInspector({
                     width={640}
                     height={480}
                     loading="lazy"
+                    onError={() =>
+                      setFailedUrls((prev) => {
+                        if (prev.has(url)) return prev;
+                        const next = new Set(prev);
+                        next.add(url);
+                        return next;
+                      })
+                    }
                     className="aspect-[4/3] w-full object-cover"
                   />
                   <span className="absolute bottom-1 left-1 rounded bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 backdrop-blur-sm">
