@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,7 +13,12 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { Lang, TimelineRound, ToolCallEntry } from '../types/benchmark';
-import { episodeAssetUrl } from '../lib/dataClient';
+import {
+  episodeAssetUrl,
+  fetchFramesIndex,
+  fetchPackedFrameUrl,
+  type FramesIndex,
+} from '../lib/dataClient';
 import { ModalDialog } from './ModalDialog';
 
 interface RoundInspectorProps {
@@ -173,18 +178,72 @@ export function RoundInspector({
   const [lightbox, setLightbox] = useState<{ src: string; label: string } | null>(null);
   const [showAfter, setShowAfter] = useState(false);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+  const isRemoteArchive = Boolean(basePath && !basePath.startsWith('./data/'));
+  const [framesIndex, setFramesIndex] = useState<FramesIndex | null | undefined>(
+    () => (isRemoteArchive ? undefined : null),
+  );
+  const [packedUrls, setPackedUrls] = useState<Record<string, string>>({});
 
   useLayoutEffect(() => {
     setShowAfter(false);
     setFailedUrls(new Set());
   }, [basePath, round]);
 
+  useEffect(() => {
+    if (!basePath || !isRemoteArchive) {
+      setFramesIndex(null);
+      return;
+    }
+    let alive = true;
+    setFramesIndex(undefined);
+    fetchFramesIndex(basePath).then((idx) => {
+      if (alive) setFramesIndex(idx);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [basePath, isRemoteArchive]);
+
   const activeImages =
     showAfter && round.after_images.length > 0 ? round.after_images : round.images;
-  const visibleImages = activeImages.filter((img) => {
-    const url = episodeAssetUrl(basePath, img.path);
-    return Boolean(url && !failedUrls.has(url));
-  });
+
+  useEffect(() => {
+    if (!basePath || !framesIndex || activeImages.length === 0) return;
+    let alive = true;
+    for (const img of activeImages) {
+      const range = framesIndex[img.path];
+      if (!range) continue;
+      const key = `${basePath}/${img.path}`;
+      fetchPackedFrameUrl(basePath, img.path, range).then((blobUrl) => {
+        if (alive && blobUrl) {
+          setPackedUrls((prev) => (prev[key] === blobUrl ? prev : { ...prev, [key]: blobUrl }));
+        }
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [activeImages, basePath, framesIndex]);
+
+  const resolvedImages = activeImages
+    .map((img) => {
+      if (!basePath) return null;
+      if (isRemoteArchive) {
+        if (framesIndex === undefined) {
+          return { img, url: null as string | null, loading: true };
+        }
+        if (framesIndex && framesIndex[img.path]) {
+          const blobUrl = packedUrls[`${basePath}/${img.path}`] ?? null;
+          return { img, url: blobUrl, loading: !blobUrl };
+        }
+      }
+      const directUrl = episodeAssetUrl(basePath, img.path);
+      if (!directUrl || failedUrls.has(directUrl)) return null;
+      return { img, url: directUrl, loading: false };
+    })
+    .filter((entry): entry is { img: (typeof activeImages)[number]; url: string | null; loading: boolean } =>
+      Boolean(entry),
+    );
 
   // Elevate primary narrative: use reasoning/message first; if absent, elevate single tool note/reason
   const rawThought = round.reasoning || round.message;
@@ -586,8 +645,8 @@ export function RoundInspector({
         );
       })}
 
-      {/* 3. High-Res Camera Keyframes (Compact Strip Below Narrative; auto-hides if frames/ omitted on remote archive) */}
-      {visibleImages.length > 0 ? (
+      {/* 3. High-Res Camera Keyframes (Supports both bundled frames/ and packed frames.bin Range loading) */}
+      {resolvedImages.length > 0 ? (
         <section className="space-y-2 pt-1">
           <div className="flex items-center justify-between gap-2">
             <h3
@@ -634,10 +693,21 @@ export function RoundInspector({
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            {visibleImages.map((img) => {
-              const url = episodeAssetUrl(basePath, img.path);
-              if (!url) return null;
+            {resolvedImages.map(({ img, url, loading }) => {
               const camLabel = CAMERA_LABELS[img.camera]?.[lang] ?? img.camera;
+              if (loading || !url) {
+                return (
+                  <div
+                    key={`${img.camera}-${img.path}`}
+                    className="relative aspect-[4/3] animate-pulse overflow-hidden rounded-lg border"
+                    style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-subtle)' }}
+                  >
+                    <span className="absolute bottom-1 left-1 rounded bg-slate-950/60 px-1.5 py-0.5 text-[10px] font-medium text-slate-200">
+                      {camLabel}
+                    </span>
+                  </div>
+                );
+              }
               return (
                 <button
                   key={`${img.camera}-${img.path}`}
