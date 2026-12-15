@@ -70,10 +70,10 @@ export function App() {
             </p>
           </div>
         ) : !index ? (
-          <div className="mx-auto flex max-w-[1440px] items-center justify-center px-4 py-32">
-            <div className="font-mono-metric text-xs tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-              LOADING ROBOMETRIX INDEX (3,600 TRAJECTORIES)...
-            </div>
+          <div role="status" className="mx-auto flex max-w-[1440px] items-center justify-center px-4 py-32">
+            <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
+              {lang === 'en' ? 'Loading benchmark data…' : '正在加载评测数据…'}
+            </p>
           </div>
         ) : route.page === 'home' ? (
           <HomePage index={index} lang={lang} />
@@ -100,17 +100,17 @@ export function App() {
       >
         <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-3 px-5 sm:px-8 lg:px-10">
           <div className="font-mono-metric">
-            RoboMetriX · Metric-Constrained Manipulation Benchmark · Isaac Sim 6.0.1 / Isaac Lab 3.0 / cuRobo
+            {lang === 'en' ? 'RoboMetriX · Metric-Constrained Manipulation Benchmark' : 'RoboMetriX · 度量约束机器人操作评测基准'}
           </div>
           <div className="flex items-center gap-5">
             <a href="#/" className="no-underline hover:underline" style={{ color: 'var(--ink-secondary)' }}>
-              Overview
+              {lang === 'en' ? 'Overview' : '项目概览'}
             </a>
             <a href="#/leaderboard" className="no-underline hover:underline" style={{ color: 'var(--ink-secondary)' }}>
-              Leaderboard
+              {lang === 'en' ? 'Leaderboard' : '评测榜单'}
             </a>
             <a href="#/explorer" className="no-underline hover:underline" style={{ color: 'var(--ink-secondary)' }}>
-              Explorer
+              {lang === 'en' ? 'Explorer' : '轨迹浏览'}
             </a>
           </div>
         </div>

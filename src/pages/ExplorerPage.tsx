@@ -38,26 +38,37 @@ function csvCell(value: string | number | boolean): string {
   return /[,\r\n"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function formatPrimaryError(ep: EpisodeSummary): string | null {
-  const entries = Object.entries(ep.errors).filter(
-    (pair): pair is [string, number] => typeof pair[1] === 'number' && Number.isFinite(pair[1]),
-  );
-  if (entries.length === 0) return null;
-  // Pick the largest absolute error when multiple components exist (bottleneck error)
-  const [field, val] = entries.reduce((best, curr) => (curr[1] > best[1] ? curr : best), entries[0]);
-  const suffix = field.split('_').pop() ?? 'cm';
-  if (suffix === 'cm') {
-    if (val > 0 && val < 0.1) return `${(val * 10).toFixed(2)} mm err`;
-    return `${val.toFixed(val === 0 ? 0 : 2)} cm err`;
-  }
-  if (suffix === 'deg') return `${val.toFixed(val === 0 ? 0 : 2)}° err`;
-  if (suffix === 'cm2') return `${val.toFixed(1)} cm² err`;
-  if (suffix === 'cm3') return `${val.toFixed(1)} cm³ err`;
-  return `${val.toFixed(2)} err`;
+function formatPrimaryError(ep: EpisodeSummary, lang: Lang): string | null {
+  const measurements = Object.entries(ep.errors).flatMap(([field, value]) => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return [];
+    const unit = field.split('_').at(-1);
+    return unit && ['cm', 'deg', 'cm2', 'cm3'].includes(unit) ? [{ unit, value }] : [];
+  });
+  if (measurements.length === 0 || new Set(measurements.map(({ unit }) => unit)).size > 1) return null;
+
+  const [{ unit }] = measurements;
+  const value = Math.max(...measurements.map(({ value }) => value));
+  const length = value > 0 && value < 0.1 ? (value * 10).toFixed(2) + ' mm' : value.toFixed(value === 0 ? 0 : 2) + ' cm';
+  const display = unit === 'cm' ? length : unit === 'deg' ? value.toFixed(value === 0 ? 0 : 2) + '°' : value.toFixed(1) + (unit === 'cm2' ? ' cm²' : ' cm³');
+  const label = measurements.length === 1
+    ? (lang === 'en' ? 'Error' : '误差')
+    : (lang === 'en' ? 'Largest error' : '最大误差');
+  return label + ' ' + display;
+}
+
+function describeRounds(rounds: number, lang: Lang): string {
+  if (lang === 'zh') return rounds + ' 轮';
+  return rounds + (rounds === 1 ? ' round' : ' rounds');
 }
 
 export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
   const tr = t(lang);
+  const en = lang === 'en';
+  const episodeCount = index.total_episodes.toLocaleString();
+  const sceneLabel = (seed: number) => en ? 'Scene ' + seed : '场景 ' + seed;
+  const protocolLabel = (protocol: Protocol) => protocol === 'qa'
+    ? (en ? 'Metric QA' : '度量问答')
+    : (en ? 'Execution' : '执行');
 
   // URL-synced navigation state
   const rawModel = query.get('model') || '';
@@ -301,16 +312,15 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
       {/* Top Bar: Clean Page Identity + Live 9-VLM Official-Logo Switcher */}
       <header className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-3">
+          <div className="space-y-1">
             <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
               {tr.explorerTitle}
             </h1>
-            <span
-              className="font-mono-metric text-xs"
-              style={{ color: 'var(--ink-muted)' }}
-            >
-              9 VLMs · 20 Tasks · {index.total_episodes.toLocaleString()} Trajectories
-            </span>
+            <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
+              {en
+                ? `Browse ${episodeCount} trials across ${TASKS.length} tasks and ${index.models.length} models.`
+                : `浏览 ${index.models.length} 个模型在 ${TASKS.length} 项任务上的 ${episodeCount} 条轨迹。`}
+            </p>
           </div>
 
           <button
@@ -564,10 +574,10 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-baseline gap-2.5">
                   <h2 className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
-                    {lang === 'en' ? 'Featured Playable Rollouts' : '论文精选可播轨迹'}
+                    {en ? 'Featured replays' : '精选回放'}
                   </h2>
                   <span className="font-mono-metric text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    {featuredItems.length} videos
+                    {en ? featuredItems.length + ' videos' : featuredItems.length + ' 段视频'}
                   </span>
                 </div>
 
@@ -581,9 +591,9 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                   {(
                     [
                       { id: 'all', en: 'All 16', zh: '全部 16' },
-                      { id: 'precision', en: 'Precision Exec', zh: '高精度执行' },
-                      { id: 'measurement', en: 'Active QA', zh: '主动测量' },
-                      { id: 'failures', en: 'Gaps & Failures', zh: '鸿沟与失败' },
+                      { id: 'precision', en: 'Precise execution', zh: '高精度执行' },
+                      { id: 'measurement', en: 'Active measurement', zh: '主动测量' },
+                      { id: 'failures', en: 'Execution failures', zh: '执行失败' },
                     ] as const
                   ).map((opt) => {
                     const active = highlightFilter === opt.id;
@@ -643,13 +653,13 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                                 : 'rgba(180, 83, 9, 0.9)',
                           }}
                         >
-                          {ep.protocol === 'qa' ? 'Metric QA' : 'Execution'} · s{ep.seed}
+                          {protocolLabel(ep.protocol)} · {sceneLabel(ep.seed)}
                         </span>
 
                         <span className="font-mono-metric absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm transition-colors group-hover:bg-blue-600">
                           <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                           <span>
-                            {ep.rounds} {ep.rounds === 1 ? 'round' : 'rounds'}
+                            {describeRounds(ep.rounds, lang)}
                           </span>
                         </span>
                       </div>
@@ -675,7 +685,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                                     className="font-mono-metric text-[11px]"
                                     style={{ color: 'var(--ink-muted)' }}
                                   >
-                                    {pairedProto === 'qa' ? 'QA' : 'Exec'} {pairedEp.score.toFixed(1)}
+                                    {protocolLabel(pairedProto)} {pairedEp.score.toFixed(1)}
                                   </span>
                                 </>
                               ) : null}
@@ -690,9 +700,9 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                           <span
-                            className="font-mono-metric rounded-md px-2 py-0.5 text-[11px] font-medium"
+                            className="rounded-md px-2 py-0.5 text-xs font-medium"
                             style={{ background: 'var(--bg-subtle)', color: 'var(--ink-primary)' }}
                           >
                             {lang === 'en' ? highlight.badgeEn : highlight.badgeZh}
@@ -707,7 +717,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                         </div>
 
                         <p
-                          className="text-xs leading-relaxed"
+                          className="text-sm leading-relaxed"
                           style={{ color: 'var(--ink-secondary)' }}
                         >
                           {lang === 'en' ? highlight.noteEn : highlight.noteZh}
@@ -766,9 +776,9 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                   >
                     {(
                       [
-                        { id: 'paired', label: lang === 'en' ? 'Paired' : '双协议' },
-                        { id: 'execution', label: 'Exec' },
-                        { id: 'qa', label: 'QA' },
+                        { id: 'paired', label: en ? 'Both' : '对照' },
+                        { id: 'execution', label: protocolLabel('execution') },
+                        { id: 'qa', label: protocolLabel('qa') },
                       ] as const
                     ).map((opt) => {
                       const active = protocolView === opt.id;
@@ -791,25 +801,15 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                     })}
                   </div>
 
-                  <div className="text-right">
-                    <div
-                      className="font-mono-metric text-[10px] font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      10-SEED MEAN
-                    </div>
-                    <div className="font-mono-metric text-sm font-bold">
-                      <span style={{ color: 'var(--accent-primary)' }}>
-                        {activeTaskStats.exec.toFixed(1)}
-                      </span>
-                      <span className="mx-1 font-normal" style={{ color: 'var(--ink-muted)' }}>
-                        /
-                      </span>
-                      <span style={{ color: 'var(--accent-amber)' }}>
-                        {activeTaskStats.qa.toFixed(1)}
-                      </span>
-                    </div>
-                  </div>
+                  <p className="flex flex-wrap gap-x-3 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                    <span>{en ? 'Average across 10 scenes' : '10 个场景的平均分'}</span>
+                    {protocolView !== 'qa' && (
+                      <span>{protocolLabel('execution')} <strong className="tabular-nums-clean" style={{ color: 'var(--accent-primary)' }}>{activeTaskStats.exec.toFixed(1)}</strong></span>
+                    )}
+                    {protocolView !== 'execution' && (
+                      <span>{protocolLabel('qa')} <strong className="tabular-nums-clean" style={{ color: 'var(--accent-amber)' }}>{activeTaskStats.qa.toFixed(1)}</strong></span>
+                    )}
+                  </p>
                 </div>
               </div>
 
@@ -824,8 +824,8 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                       qa;
                     if (!posterEp) return null;
 
-                    const execErr = exec ? formatPrimaryError(exec) : null;
-                    const qaErr = qa ? formatPrimaryError(qa) : null;
+                    const execErr = exec ? formatPrimaryError(exec, lang) : null;
+                    const qaErr = qa ? formatPrimaryError(qa, lang) : null;
 
                     return (
                       <article
@@ -854,12 +854,12 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                             className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
                           />
                           <span className="font-mono-metric absolute left-3 top-3 rounded-md bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                            Seed {seed}
+                            {sceneLabel(seed)}
                           </span>
                           {hasVideo ? (
                             <span className="font-mono-metric absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-300 backdrop-blur-sm">
                               <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
-                              <span>Video</span>
+                              <span>{en ? 'Video' : '视频'}</span>
                             </span>
                           ) : null}
                         </a>
@@ -871,14 +871,14 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                         >
                           {[
                             {
-                              label: 'Execution',
+                              label: protocolLabel('execution'),
                               ep: exec,
                               err: execErr,
                               proto: 'execution' as const,
                               accent: 'var(--accent-primary)',
                             },
                             {
-                              label: 'Metric QA',
+                              label: protocolLabel('qa'),
                               ep: qa,
                               err: qaErr,
                               proto: 'qa' as const,
@@ -909,7 +909,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                                 }}
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: cell.accent }}>
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: cell.accent }}>
                                     <span>{cell.label}</span>
                                     {cellPlayable ? (
                                       <Play
@@ -931,7 +931,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                                   style={{ color: 'var(--ink-muted)' }}
                                 >
                                   <span className="truncate">
-                                    {cell.err ?? `${cell.ep.rounds}r · ${cell.ep.steps} steps`}
+                                    {cell.err ?? describeRounds(cell.ep.rounds, lang)}
                                   </span>
                                   <ArrowRight
                                     className="h-3 w-3 shrink-0 opacity-45 transition-transform group-hover/cell:translate-x-0.5 group-hover/cell:opacity-100"
@@ -950,7 +950,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                   const ep = protocolView === 'qa' ? qa : exec;
                   if (!ep) return null;
                   const playable = isEpisodePlayable(ep);
-                  const errText = formatPrimaryError(ep);
+                  const errText = formatPrimaryError(ep, lang);
 
                   return (
                     <a
@@ -970,12 +970,12 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                           className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
                         />
                         <span className="font-mono-metric absolute left-3 top-3 rounded-md bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                          Seed {seed}
+                          {sceneLabel(seed)}
                         </span>
                         {playable ? (
                           <span className="font-mono-metric absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-300 backdrop-blur-sm">
                             <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
-                            <span>Video</span>
+                            <span>{en ? 'Video' : '视频'}</span>
                           </span>
                         ) : null}
                       </div>
@@ -983,7 +983,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                       <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold">Seed {seed}</span>
+                            <span className="text-sm font-semibold">{sceneLabel(seed)}</span>
                             {errText ? (
                               <span
                                 className="font-mono-metric rounded px-1.5 py-0.5 text-[10.5px]"
@@ -997,8 +997,7 @@ export function ExplorerPage({ index, lang, query }: ExplorerPageProps) {
                             className="font-mono-metric mt-0.5 text-[11px]"
                             style={{ color: 'var(--ink-muted)' }}
                           >
-                            {ep.rounds} {ep.rounds === 1 ? 'round' : 'rounds'} · {ep.steps} steps ·{' '}
-                            {Math.round(ep.total_tokens / 1000)}k tok
+                            {describeRounds(ep.rounds, lang)} · {ep.steps}{en ? (ep.steps === 1 ? ' step' : ' steps') : ' 步'}
                           </div>
                         </div>
 

@@ -40,7 +40,7 @@ export function Navbar({
         backgroundColor: 'color-mix(in srgb, var(--bg-surface) 86%, transparent)',
       }}
     >
-      <div className="mx-auto grid h-16 max-w-[1380px] grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 md:grid-cols-[1fr_auto_1fr] lg:px-10">
+      <div className="mx-auto grid h-16 max-w-[1380px] grid-cols-[1fr_auto] items-center gap-2.5 px-4 sm:gap-4 sm:px-8 md:grid-cols-[1fr_auto_1fr] lg:px-10">
         {/* Left: Bespoke RoboMetriX Typographic Wordmark */}
         <div className="flex items-center">
           <a
@@ -154,7 +154,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onToggleLang}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
             style={{
               borderColor: 'var(--line-subtle)',
               backgroundColor: 'var(--bg-surface)',
@@ -175,7 +175,9 @@ export function Navbar({
               backgroundColor: 'var(--bg-surface)',
               color: 'var(--ink-secondary)',
             }}
-            aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+            aria-label={theme === 'light'
+              ? (lang === 'en' ? 'Switch to dark theme' : '切换深色模式')
+              : (lang === 'en' ? 'Switch to light theme' : '切换浅色模式')}
           >
             {theme === 'light' ? (
               <Moon className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,4 +1,4 @@
-import type { CategoryId, Protocol } from '../types/benchmark';
+import type { CategoryId } from '../types/benchmark';
 
 export interface CategoryMeta {
   id: CategoryId;
@@ -309,7 +309,7 @@ export const BENCHMARK_COMPARISON: BenchmarkComparisonRow[] = [
   { name: 'BEHAVIOR-Spatial', paradigmEn: 'Embodied', paradigmZh: '具身评测', qaEn: 'Spatial (visual)', qaZh: '空间（静态）', numericGoalEn: 'None', numericGoalZh: '无数值目标', paired: true },
   { name: 'LIBERO / VA-Bench / GeoMotion', paradigmEn: 'Embodied', paradigmZh: '具身评测', qaEn: '—', qaZh: '—', numericGoalEn: 'None', numericGoalZh: '无数值目标', paired: false },
   { name: 'RoboDojo-Sim / Labimus', paradigmEn: 'Embodied', paradigmZh: '具身评测', qaEn: '—', qaZh: '—', numericGoalEn: 'Fixed', numericGoalZh: '固定数值', paired: false },
-  { name: 'RoboMetriX (Ours)', paradigmEn: 'Embodied', paradigmZh: '具身评测', qaEn: 'Metric (active)', qaZh: '度量（主动）', numericGoalEn: 'Episode-varied', numericGoalZh: '回合动态变化', paired: true, ours: true },
+  { name: 'RoboMetriX', paradigmEn: 'Embodied', paradigmZh: '具身评测', qaEn: 'Metric (active)', qaZh: '度量（主动）', numericGoalEn: 'Episode-varied', numericGoalZh: '回合动态变化', paired: true, ours: true },
 ];
 
 export interface CrossPlatformRow {
@@ -337,31 +337,28 @@ export interface GuidanceAblationRow {
   origPct: number;
   guidedCount: string;
   guidedPct: number;
-  deltaPp: string;
   wrongOrig: string;
   wrongGuided: string;
 }
 
 export const GUIDANCE_ABLATION: GuidanceAblationRow[] = [
   {
-    taskEn: 'Length Selection (40 layouts)',
-    taskZh: '螺丝刀长度选择（40 组配对布局）',
+    taskEn: 'Length Selection',
+    taskZh: '螺丝刀长度选择',
     origCount: '9 / 40',
     origPct: 22.5,
     guidedCount: '25 / 40',
     guidedPct: 62.5,
-    deltaPp: '+40.0 pp',
     wrongOrig: '8 / 40',
     wrongGuided: '1 / 40',
   },
   {
-    taskEn: 'Volume Selection (40 layouts)',
-    taskZh: '长方体体积选择（40 组配对布局）',
+    taskEn: 'Volume Selection',
+    taskZh: '长方体体积选择',
     origCount: '2 / 40',
     origPct: 5.0,
     guidedCount: '15 / 40',
     guidedPct: 37.5,
-    deltaPp: '+32.5 pp',
     wrongOrig: '6 / 40',
     wrongGuided: '5 / 40',
   },
@@ -376,91 +373,113 @@ export const ROBOT_PLATFORMS = [
   { id: 'yam', name: 'YAM', dof: '6-DoF', aperture: '0 – 93.9 mm', image: './images/robots/yam.jpg' },
 ];
 
-export interface CuratedStrategyCase {
-  id: string;
-  strategyKey: 'image-change' | 'visual-alignment' | 'interactive-reference';
-  badgeEn: string;
-  badgeZh: string;
-  titleEn: string;
-  titleZh: string;
-  summaryEn: string;
-  summaryZh: string;
-  formula: string;
-  diagram: string;
-  modelId: string;
-  protocol: Protocol;
-  taskId: string;
-  seed: number;
-  highlightRound: number;
-  metricChipEn: string;
-  metricChipZh: string;
-}
+export const MEASUREMENT_GROUPS = [
+  { id: 'image', en: 'Image change', zh: '图像变化' },
+  { id: 'alignment', en: 'Visual alignment', zh: '视觉对齐' },
+  { id: 'reference', en: 'Interactive reference', zh: '交互参照' },
+] as const;
 
-export const CURATED_STRATEGIES: CuratedStrategyCase[] = [
+export const CURATED_STRATEGIES = [
   {
-    id: 'strategy-image-change',
-    strategyKey: 'image-change',
-    badgeEn: '01 · Image-Change Measurement',
-    badgeZh: '01 · 图像变化测量',
-    titleEn: 'Motion-Induced Scale & Depth Recovery',
-    titleZh: '基于相机位移的绝对尺度与深度反推',
-    summaryEn:
-      'Translates the wrist camera by a known displacement (Δx or Δz) and pairs pixel magnification ratios with proprioceptive travel to infer absolute object dimensions and volumes.',
-    summaryZh:
-      '控制腕部相机平移已知位移（Δx / Δz），将像素位移或透视放大倍率与机器人位移关联，无需先验物体尺寸即可恢复长度、深度与体积。',
-    formula: 'h = Δz · ( s_t2 / (s_t2 − s_t1) − s_c2 / (s_c2 − s_c1) )',
+    id: 'length',
+    appendix: 'A.1',
+    group: 'image',
+    titleEn: 'Measuring a screwdriver',
+    titleZh: '横移相机测量螺丝刀长度',
+    summaryEn: 'The camera moves sideways by Δx at a fixed height. A point on the screwdriver shifts by Δu pixels. This gives a scale for converting the handle-to-tip span p from pixels to length L.',
+    summaryZh: '相机保持高度不变，横移 Δx。螺丝刀上的同一点在画面中移动了 Δu 个像素。用这个比例，就能把从柄尾到刀尖的像素距离 p 换算成实际长度 L。',
+    diagram: './images/strategies/length.webp',
+    taskId: 'length_select',
+    protocol: 'qa',
+  },
+  {
+    id: 'height',
+    appendix: 'A.6',
+    group: 'image',
+    titleEn: 'Measuring height from magnification',
+    titleZh: '移动相机测量积木高度',
+    summaryEn: 'The camera descends by Δz. The model measures pixel spans s on the table (t) and the top of the block (c) before (1) and after (2) the move. The difference in the two estimated depths gives the height h.',
+    summaryZh: '相机下移 Δz。模型比较移动前（1）后（2）桌面（t）与积木顶面（c）上各自两点间的像素距离 s，估算相机到两个平面的距离。两者之差就是积木高度 h。',
     diagram: './images/strategies/03_depth_estimation.jpg',
-    modelId: 'gpt-6-astra',
-    protocol: 'qa',
     taskId: 'volume_select',
-    seed: 100,
+    protocol: 'qa',
     highlightRound: 3,
-    metricChipEn: '210.0 vs 210.0 cm³',
-    metricChipZh: '实测 210.0 vs 真值 210.0 cm³',
   },
   {
-    id: 'strategy-visual-alignment',
-    strategyKey: 'visual-alignment',
-    badgeEn: '02 · Visual Alignment Measurement',
-    badgeZh: '02 · 视觉对齐测量',
-    titleEn: 'Repeatable Pixel Alignment & Differential TCP',
-    titleZh: '可重复像素对齐与末端位姿差分',
-    summaryEn:
-      'Moves the wrist camera until rod endpoints or rail bolts align with the same reference pixel, canceling camera–TCP offset and reading exact world-frame geometry from ΔT = T₂ − T₁.',
-    summaryZh:
-      '依次将目标端点或导轨特征对齐到同一图像参考像素，消去相机-TCP 固有偏置，通过差分位姿 ΔT = T₂ − T₁ 直接算出世界坐标系角度与圆心。',
-    formula: 'θ = arg( −(T₂ − T₁) ) mod 360°',
-    diagram: './images/strategies/05_endpoint_angle.jpg',
-    modelId: 'gpt-6-astra',
-    protocol: 'qa',
+    id: 'rotation',
+    appendix: 'A.2',
+    group: 'alignment',
+    titleEn: 'Setting the yellow rod’s angle',
+    titleZh: '对齐灰杆，确定黄杆的目标朝向',
+    summaryEn: 'The camera turns until the gray rod appears vertical, blue end up. In this view the rod’s heading is the camera yaw ψ₂ plus 90°. Subtracting the requested clockwise angle θ gives the yellow rod’s target heading.',
+    summaryZh: '旋转腕部相机，直到灰杆在画面中竖直、蓝端朝上。此时相机偏航角 ψ₂ 加 90° 就是灰杆的朝向角。再减去指定的顺时针夹角 θ，得到黄杆的目标朝向。',
+    diagram: './images/strategies/rotation.webp',
     taskId: 'rod_angle',
-    seed: 100,
-    highlightRound: 2,
-    metricChipEn: '235.0° exact in 4 rounds',
-    metricChipZh: '4 轮精确测出 235.0°',
+    protocol: 'execution',
   },
   {
-    id: 'strategy-interactive-reference',
-    strategyKey: 'interactive-reference',
-    badgeEn: '03 · Interactive Reference Measurement',
-    badgeZh: '03 · 交互式参考测量',
-    titleEn: 'Bimanual Beacons & Gripper Calipers',
-    titleZh: '双臂坐标信标与夹爪卡尺测量',
-    summaryEn:
-      'When single-view estimation is unreliable, models position the opposite end effector as a known world-frame beacon inside the wrist view or reorient blocks by 90° to measure with jaw span.',
-    summaryZh:
-      '直接观测不可靠时主动改造测量条件：用对侧末端作为已知世界坐标的视觉信标行对齐定位铰链，或翻转积木 90° 用夹爪开合行程卡尺量高。',
-    formula: 'Y_H ≈ Y_R   |   h = f_opening × W_jaw',
-    diagram: './images/strategies/08_bimanual_reference.jpg',
-    modelId: 'gpt-6-astra',
+    id: 'angle',
+    appendix: 'A.7',
+    group: 'alignment',
+    titleEn: 'Finding a rod’s direction',
+    titleZh: '对齐端点判断杆的朝向',
+    summaryEn: 'The robot aligns the red and blue tips with the same pixel in turn. Its tool positions are T₁ and T₂. The vector from T₂ to T₁ points from blue to red. The angle θ is measured counterclockwise from +X.',
+    summaryZh: '机器人先后将红、蓝两端对准同一像素，记录两次的末端位置 T₁ 和 T₂。从 T₂ 指向 T₁ 的向量对应蓝端指向红端。方向角 θ 从 +X 轴逆时针量起。',
+    diagram: './images/strategies/05_endpoint_angle.jpg',
+    taskId: 'rod_angle',
     protocol: 'qa',
-    taskId: 'open_laptop',
-    seed: 100,
-    highlightRound: 4,
-    metricChipEn: '0.092 cm hinge Y err',
-    metricChipZh: '铰链 Y 误差 0.092 cm',
+    highlightRound: 2,
   },
-];
+  {
+    id: 'overhang',
+    appendix: 'A.3',
+    group: 'alignment',
+    titleEn: 'Measuring board overhang',
+    titleZh: '测量木板伸出台面的长度',
+    summaryEn: 'The camera centers the platform edge, then the front of the board. The robot records its X position each time. The difference is positive if the board extends past the edge and negative if it falls short.',
+    summaryZh: '相机依次将平台边缘和木板前端对准画面中线，记录机械臂末端的横坐标 X₁ 和 X₂。两者之差为正表示木板伸出台面，为零表示齐平，为负表示还没到边缘。',
+    diagram: './images/strategies/overhang.webp',
+    taskId: 'metric_overhang_push',
+    protocol: 'qa',
+  },
+  {
+    id: 'rail',
+    appendix: 'A.4',
+    group: 'alignment',
+    titleEn: 'Finding the radius of a curved rail',
+    titleZh: '定位圆心，测量滑块轨迹半径',
+    summaryEn: 'The wrist turns 180° and realigns with the same bolt. The midpoint of the two tool positions locates the bolt. Fitting a circle to several bolts gives center C. The distance to the carriage center Q gives the path radius R.',
+    summaryZh: '腕部旋转 180° 后重新对准同一颗螺栓，两次末端位置的中点就是螺栓的位置。用多颗螺栓拟合出圆心 C，再量出它到滑块中心 Q 的距离，得到轨迹半径 R。',
+    diagram: './images/strategies/rail.webp',
+    taskId: 'arc_slide_block',
+    protocol: 'qa',
+  },
+  {
+    id: 'gripper',
+    appendix: 'A.5',
+    group: 'reference',
+    titleEn: 'Measuring height with the gripper',
+    titleZh: '用夹爪开度测量积木高度',
+    summaryEn: 'The robot turns the block onto its side and closes the gripper against its original top and bottom faces. Multiplying the opening fraction at contact by the full jaw span W gives the height h.',
+    summaryZh: '机器人把积木侧放，让夹爪从两侧接触原来的顶面和底面。将接触时的开合比例乘以夹爪完全张开的宽度 W，就能得到积木高度 h。',
+    diagram: './images/strategies/gripper.webp',
+    taskId: 'stack_to_height',
+    protocol: 'qa',
+  },
+  {
+    id: 'hinge',
+    appendix: 'A.8',
+    group: 'reference',
+    titleEn: 'Locating a laptop hinge',
+    titleZh: '用另一只机械臂定位铰链',
+    summaryEn: 'The left camera sees both the hinge (H) and the right gripper tip (R). When they line up on the same image row, the model uses the tip’s known Y coordinate to estimate the hinge position.',
+    summaryZh: '左腕相机同时看到铰链（H）和右侧夹爪末端（R）。当两者在画面中大致位于同一行时，模型用夹爪末端已知的 Y 坐标来估算铰链的位置。',
+    diagram: './images/strategies/08_bimanual_reference.jpg',
+    taskId: 'open_laptop',
+    protocol: 'qa',
+    highlightRound: 4,
+  },
+] as const;
 
 export type HighlightGroup = 'precision' | 'measurement' | 'failures';
 
@@ -478,133 +497,133 @@ export const CURATED_HIGHLIGHTS: CuratedHighlight[] = [
   {
     episodeId: 'gpt-6-astra__execution__stack_to_height__seed-101',
     group: 'precision',
-    badgeEn: '0.04 mm height err',
+    badgeEn: '0.04 mm height error',
     badgeZh: '高度误差 0.04 mm',
-    noteEn: 'Gauges 6 candidate blocks online and stacks a stable tower within 0.04 mm of target height.',
-    noteZh: '在线测算 6 块候选积木高度，搭建出误差仅 0.04 mm 的稳定单塔。',
+    noteEn: 'The model measures six blocks and stacks a stable tower to the requested height.',
+    noteZh: '模型测量了 6 块积木，选出合适的组合，搭出接近目标高度的稳定积木塔。',
   },
   {
     episodeId: 'gpt-6-astra__execution__open_laptop__seed-100',
     group: 'precision',
-    badgeEn: '0.04° angle err',
+    badgeEn: '0.04° angle error',
     badgeZh: '角度误差 0.04°',
-    noteEn: 'Localizes the screen hinge bimanually and articulates the lid to within 0.04° of target.',
-    noteZh: '双臂定位屏幕铰链并将开合角精确控制至 0.04° 误差以内。',
+    noteEn: 'The model uses both arms to locate the hinge, then opens the screen to the requested angle.',
+    noteZh: '模型用两只机械臂定位铰链，再将屏幕打开到接近目标角度。',
   },
   {
     episodeId: 'gpt-6-astra__execution__circular_placement__seed-102',
     group: 'precision',
-    badgeEn: '≤0.5 mm across 3 dolls',
-    badgeZh: '三目标均 ≤0.5 mm',
-    noteEn: 'Iteratively refines all three polar placements to sub-millimeter precision over 69 rounds.',
-    noteZh: '经 69 轮闭环微调，将三个极坐标圆周摆位全部收束至亚毫米级。',
+    badgeEn: 'All three dolls within 0.5 mm',
+    badgeZh: '三个套娃的位置误差均 ≤0.5 mm',
+    noteEn: 'Over 69 rounds, the model repeatedly adjusts the positions of three dolls around a circle.',
+    noteZh: '模型在 69 轮中反复调整圆周上三个套娃的位置。',
   },
   {
     episodeId: 'gpt-6-astra__execution__arc_slide_block__seed-100',
     group: 'precision',
-    badgeEn: '1.64 mm arc err',
+    badgeEn: '1.64 mm travel error',
     badgeZh: '弧长误差 1.64 mm',
-    noteEn: 'Tracks curved rail geometry and pushes the carriage within 1.64 mm of the target arc length.',
-    noteZh: '沿圆弧导轨追踪几何弧长，最终位移误差 1.64 mm。',
+    noteEn: 'The model estimates the curve of the rail to push the carriage the requested distance.',
+    noteZh: '模型估计导轨的曲线，再沿导轨把滑块推到接近指定距离的位置。',
   },
 
   // Group 2: Active Robotic Measurement (Embodied Metric QA)
   {
     episodeId: 'gpt-6-astra__qa__rod_angle__seed-100',
     group: 'measurement',
-    badgeEn: '0.00° exact · 4 rounds',
-    badgeZh: '4 轮零误差测出 235°',
-    noteEn: 'Aligns both rod endpoints to the same wrist pixel and reads exact 235.0° heading from ΔT.',
-    noteZh: '将灰杆两端依次对齐至同一腕部像素，通过末端差分位姿 ΔT 零误差测出朝向角。',
+    badgeEn: '235° in four rounds',
+    badgeZh: '4 轮测得 235°',
+    noteEn: 'The model centers the camera on each end of the rod in turn and uses the change in arm position to measure the angle exactly.',
+    noteZh: '模型用腕部相机依次对准灰杆两端，根据机械臂末端的位置变化准确算出朝向角。',
   },
   {
     episodeId: 'gpt-6-astra__qa__circular_placement__seed-102',
     group: 'measurement',
-    badgeEn: '0.06 mm center err',
+    badgeEn: '0.06 mm center error',
     badgeZh: '圆心误差 0.06 mm',
-    noteEn: 'Centers the wrist camera over the red anchor to measure its world XY coordinate within 0.06 mm.',
-    noteZh: '将腕部相机正对红色锚点中心，以 0.06 mm 精度读出世界坐标系位置。',
+    noteEn: 'The model centers the wrist camera over the red marker and uses the robot’s position to estimate the marker’s coordinates.',
+    noteZh: '模型把腕部相机移到红色标记正上方，根据机械臂的位置估算标记的坐标。',
   },
   {
     episodeId: 'gpt-6-astra__qa__arc_slide_block__seed-100',
     group: 'measurement',
-    badgeEn: '0.16 mm center err',
+    badgeEn: '0.16 mm center error',
     badgeZh: '圆心误差 0.16 mm',
     noteEn: 'Samples multiple waypoints along the circular rail to fit both center and radius to sub-mm error.',
-    noteZh: '沿圆弧轨道多点采样，拟合出亚毫米精度的圆心与轨迹半径。',
+    noteZh: '模型测量导轨上的几个点，从这些点拟合出圆心和半径，两项误差均不到 1 毫米。',
   },
   {
     episodeId: 'gpt-6-astra__qa__volume_select__seed-100',
     group: 'measurement',
-    badgeEn: '4 / 5 exact cm³',
-    badgeZh: '4 / 5 个长方体零误差',
-    noteEn: 'Descends the wrist camera by known Δz and uses magnification ratios to recover cuboid volumes.',
-    noteZh: '控制腕部相机下移已知位移 Δz，利用透视倍率变化反推出长方体体积。',
+    badgeEn: 'Four of five volumes exact',
+    badgeZh: '五块中四块体积估算准确',
+    noteEn: 'The model lowers the wrist camera by a known distance and uses the change in apparent size to estimate the blocks’ dimensions.',
+    noteZh: '模型把腕部相机下移一段已知距离，根据画面中的放大比例估算木块的尺寸。',
   },
   {
     episodeId: 'gpt-6-astra__qa__length_select__seed-100',
     group: 'measurement',
-    badgeEn: '≤1.5 mm on 5 tools',
-    badgeZh: '5 把工具均 ≤1.5 mm',
-    noteEn: 'Sweeps across all five screwdrivers with calibrated lateral camera shifts to measure lengths.',
-    noteZh: '横向平移腕部相机建立像素尺度基准，精确估计全部 5 把螺丝刀长度。',
+    badgeEn: 'All five lengths within 1.5 mm',
+    badgeZh: '五把螺丝刀的长度误差均 ≤1.5 mm',
+    noteEn: 'The model moves the wrist camera sideways by a known distance to measure the screwdrivers.',
+    noteZh: '模型横向移动腕部相机，用已知的移动距离换算画面中的像素距离。',
   },
   {
     episodeId: 'gpt-6-astra__qa__open_laptop__seed-100',
     group: 'measurement',
-    badgeEn: '0.92 mm hinge Y err',
+    badgeEn: '0.92 mm error along Y',
     badgeZh: '铰链 Y 误差 0.92 mm',
-    noteEn: 'Positions the opposite gripper inside the wrist view as a known coordinate beacon for the hinge.',
-    noteZh: '将对侧末端置于腕部视野内充当已知世界坐标信标，精准标定铰链 Y 坐标。',
+    noteEn: 'The model brings the other gripper into view and uses its known position to locate the hinge along the Y axis.',
+    noteZh: '模型把另一只夹爪移入画面，借助它的已知位置估算铰链的 Y 坐标。',
   },
   {
     episodeId: 'gpt-6-astra__qa__stack_to_height__seed-101',
     group: 'measurement',
-    badgeEn: '2 / 6 exact blocks',
-    badgeZh: '近处积木零误差',
-    noteEn: 'Measures foreground block heights accurately while distant occluded blocks drift by ~5 cm.',
-    noteZh: '前排积木高度测量精准，但后排遮挡积木出现约 5 cm 估计漂移。',
+    badgeEn: 'Two blocks off by about 5 cm',
+    badgeZh: '后排两块积木的高度误差约 5 厘米',
+    noteEn: 'The model estimates several nearby blocks more accurately, while two partially hidden blocks at the back are off by about 5 cm.',
+    noteZh: '模型对近处几块积木估算得更准，后排两块被挡住的积木各差约 5 厘米。',
   },
 
   // Group 3: Understanding–Execution Gaps & Cross-Model Failures
   {
     episodeId: 'gpt-6-astra__execution__length_select__seed-100',
     group: 'failures',
-    badgeEn: 'Matched QA 90.0 → Exec 0.0',
-    badgeZh: '同场景 QA 90 → 执行 0',
-    noteEn: 'Accurately measures all 5 tools in QA, yet skips systematic comparison and grasps the wrong lane.',
-    noteZh: '同场景 QA 精准测出全部 5 把螺丝刀，但独立执行时跳过系统比对误抓错项。',
+    badgeEn: 'Same scene · QA 90, execution 0',
+    badgeZh: '同一场景 · 问答 90 分，执行 0 分',
+    noteEn: 'All five length estimates are within 1.5 mm. In the separate execution trial, the model grabs the wrong screwdriver.',
+    noteZh: '问答时，五把螺丝刀的长度误差都在 1.5 毫米以内。独立执行时，模型抓错了螺丝刀。',
   },
   {
     episodeId: 'gpt-6-astra__execution__volume_select__seed-100',
     group: 'failures',
-    badgeEn: 'Matched QA 90.0 → Exec 0.0',
-    badgeZh: '同场景 QA 90 → 执行 0',
-    noteEn: 'Recovers exact 210 cm³ target volume in QA, yet mis-binds an adjacent distractor during Execution.',
-    noteZh: 'QA 阶段精确算出 210 cm³ 目标体积，执行阶段却将相邻干扰块误绑入区。',
+    badgeEn: 'Same scene · QA 90, execution 0',
+    badgeZh: '同一场景 · 问答 90 分，执行 0 分',
+    noteEn: 'In QA, the model estimates the 190 cm³ block at 187.5 cm³. In the separate execution trial, it places a different block.',
+    noteZh: '问答时，模型把体积为 190 cm³ 的木块估为 187.5 cm³。独立执行时，它把另一块木块放进了目标区域。',
   },
   {
     episodeId: 'gpt-6-astra__execution__rod_angle__seed-100',
     group: 'failures',
-    badgeEn: 'Matched QA 100 → Exec 0.0',
-    badgeZh: '同场景 QA 100 → 执行 0',
-    noteEn: 'Measures exact 235.0° angle in 4 QA rounds, yet hits step horizon with 63.5° residual error in Execution.',
-    noteZh: 'QA 仅用 4 轮零误差测出角度，执行阶段却在耗尽步数后仍残留 63.5° 角度误差。',
+    badgeEn: 'Same scene · QA 100, execution 0',
+    badgeZh: '同一场景 · 问答 100 分，执行 0 分',
+    noteEn: 'The model correctly measures the gray rod’s direction in QA. In execution, the yellow rod is still 63.5° from its target angle when the run ends.',
+    noteZh: '问答时，模型准确测出了灰杆朝向。执行结束时，黄杆仍偏离目标角度 63.5°。',
   },
   {
     episodeId: 'gpt-6.1-sol__execution__circular_placement__seed-102',
     group: 'failures',
-    badgeEn: '68 rounds · 9–28 mm drift',
-    badgeZh: '68 轮仍有 9–28 mm 漂移',
-    noteEn: 'Spends the same ~68-round budget as Astra on s102, but drifts 9–28 mm across all 3 placements.',
-    noteZh: '在 s102 同场景消耗与 Astra 相同的 68 轮预算，但三处摆位漂移达 9–28 mm。',
+    badgeEn: '9–28 mm off after 68 rounds',
+    badgeZh: '68 轮后的位置误差为 9–28 mm',
+    noteEn: 'GPT-6.1 Sol adjusts all three dolls. After 68 rounds, their final positions are 9–28 mm from their targets.',
+    noteZh: 'GPT-6.1 Sol 调整了三个套娃的位置。68 轮后，它们距离各自的目标位置仍差 9–28 毫米。',
   },
   {
     episodeId: 'claude-opus-5-5__execution__circular_placement__seed-102',
     group: 'failures',
-    badgeEn: 'Round-1 proactive give_up',
+    badgeEn: 'Stopped in the first round',
     badgeZh: '第 1 轮主动放弃',
-    noteEn: 'Scores >99 on matched QA yet calls give_up on Round 1, judging 1 mm RGB-only accuracy infeasible.',
-    noteZh: '同场景 QA 超过 99 分，却在执行第 1 轮直接调用 give_up 放弃尝试。',
+    noteEn: 'Claude Opus scored 99.6 in QA. It stopped in the first execution round because it judged that the cameras could not support 1 mm placement accuracy.',
+    noteZh: 'Claude Opus 在同一场景的问答得了 99.6 分。执行时，它判断仅凭相机无法达到 1 毫米的摆放精度，于是第一轮就停止了。',
   },
 ];

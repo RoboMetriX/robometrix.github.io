@@ -232,7 +232,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
   );
 
   const metricCols: Array<{ key: CategoryId | 'mean'; label: string }> = [
-    { key: 'mean', label: 'Mean' },
+    { key: 'mean', label: lang === 'en' ? 'Overall' : '总均分' },
     { key: 'GAS', label: 'GAS' },
     { key: 'DDC', label: 'DDC' },
     { key: 'ARC', label: 'ARC' },
@@ -241,7 +241,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
   ];
 
   const tocItems = [
-    { id: 'lb-frontier', num: '01', en: 'Metric Frontier', zh: '能力前沿图' },
+    { id: 'lb-frontier', num: '01', en: 'Score comparison', zh: '问答与执行对比' },
     { id: 'lb-main', num: '02', en: 'Main Leaderboard', zh: '主评测榜单' },
     { id: 'lb-matrix', num: '03', en: 'Per-Task Details', zh: '20 任务热力图' },
     { id: 'lb-cross', num: '04', en: 'Cross-Platform', zh: '跨平台评测' },
@@ -301,16 +301,15 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
           {/* Clean Executive Leaderboard Header + Color-Accented Key Metrics */}
           <header className="space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="space-y-1.5">
-                <div
-                  className="font-mono-metric text-xs font-medium uppercase tracking-widest"
-                  style={{ color: 'var(--accent-primary)' }}
-                >
-                  FRANKA PANDA · 20 TASKS × 10 SEEDS × 2 PROTOCOLS
-                </div>
+              <div className="space-y-2">
                 <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
                   {tr.lbTitle}
                 </h1>
+                <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
+                  {lang === 'en'
+                    ? 'Nine models took both evaluations on Franka Panda, with 10 scenes per task across 20 tasks.'
+                    : '9 个模型在 Franka Panda 上分别完成问答和执行评测，共 20 项任务，每项测试 10 个场景。'}
+                </p>
               </div>
               <a
                 href="#/explorer"
@@ -330,7 +329,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
             <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="paper-plate px-4 py-3.5">
                 <dt className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  {lang === 'en' ? 'Top Execution Mean' : '执行最高均分'}
+                  {lang === 'en' ? 'Highest execution score' : '执行最高均分'}
                 </dt>
                 <dd className="mt-1 flex items-baseline justify-between gap-2">
                   <span
@@ -350,7 +349,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
 
               <div className="paper-plate px-4 py-3.5">
                 <dt className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  {lang === 'en' ? 'Top Metric QA Mean' : '度量问答最高均分'}
+                  {lang === 'en' ? 'Highest QA score' : '度量问答最高均分'}
                 </dt>
                 <dd className="mt-1 flex items-baseline justify-between gap-2">
                   <span
@@ -370,7 +369,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
 
               <div className="paper-plate px-4 py-3.5">
                 <dt className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  {lang === 'en' ? 'Avg QA − Exec Gap' : '平均理解—执行落差'}
+                  {lang === 'en' ? 'Average score difference' : '问答平均高出'}
                 </dt>
                 <dd className="mt-1 flex items-baseline justify-between gap-2">
                   <span
@@ -380,24 +379,24 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                     +{avgGap.toFixed(1)}
                   </span>
                   <span className="font-mono-metric text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    pts (9 VLMs)
+                    {lang === 'en' ? 'points' : '分'}
                   </span>
                 </dd>
               </div>
 
               <div className="paper-plate px-4 py-3.5">
                 <dt className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  {lang === 'en' ? 'QA vs. Exec Correlation' : 'QA 与执行相关性'}
+                  {lang === 'en' ? 'Score correlation' : '问答与执行的相关性'}
                 </dt>
                 <dd className="mt-1 flex items-baseline justify-between gap-2">
                   <span
                     className="tabular-nums-clean text-2xl font-bold tracking-tight"
                     style={{ color: 'var(--kpi-2)' }}
                   >
-                    r = 0.92
+                    0.92
                   </span>
                   <span className="font-mono-metric text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    ρ = 0.87
+                    Pearson
                   </span>
                 </dd>
               </div>
@@ -408,7 +407,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
           <section id="lb-frontier" className="scroll-mt-24 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 tabIndex={-1} className="text-lg font-bold tracking-tight focus:outline-none">
-                {lang === 'en' ? 'RoboMetriX Frontier' : 'RoboMetriX 能力前沿'}
+                {lang === 'en' ? 'Compare QA and execution scores' : '问答与执行得分对比'}
               </h2>
 
               <div
@@ -428,7 +427,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                     boxShadow: chartMode === 'frontier' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
-                  {lang === 'en' ? 'Gap Frontier' : '鸿沟前沿图'}
+                  {lang === 'en' ? 'Score differences' : '分差'}
                 </button>
                 <button
                   type="button"
@@ -441,7 +440,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                     boxShadow: chartMode === 'scatter' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
-                  {lang === 'en' ? 'Correlation (r = 0.92)' : '相关性散点 (r = 0.92)'}
+                  {lang === 'en' ? 'Correlation' : '相关性'}
                 </button>
               </div>
             </div>
@@ -464,19 +463,19 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                       </span>
                       <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ink-muted)' }}>
                         <span className="inline-block h-1.5 w-6 rounded-full bg-gradient-to-r from-[#1a73e8]/45 to-[#d97706]/45" />
-                        <span>{lang === 'en' ? 'Understanding–Execution Gap' : '理解—执行鸿沟'}</span>
+                        <span>{lang === 'en' ? 'Difference in scores' : '两项得分之差'}</span>
                       </span>
                     </div>
                     <span className="font-mono-metric text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                      Franka Panda · 3,600 Trajectories
+                      {lang === 'en' ? 'Franka Panda · 3,600 trials' : 'Franka Panda · 3,600 条轨迹'}
                     </span>
                   </div>
 
-                  {/* Full-width Dumbbell / Gap Frontier Chart */}
+                  {/* Full-width Dumbbell / Score differences Chart */}
                   <div className="space-y-2.5 pt-2">
                     {/* Scale header */}
-                    <div className="grid grid-cols-[190px_1fr_72px] items-center gap-4 text-[11px] sm:grid-cols-[220px_1fr_84px]">
-                      <span />
+                    <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 text-xs sm:grid-cols-[minmax(8rem,27%)_minmax(0,1fr)_6rem] sm:gap-x-4">
+                      <span className="hidden sm:block" />
                       <div className="font-mono-metric flex justify-between" style={{ color: 'var(--ink-muted)' }}>
                         <span>0</span>
                         <span>20</span>
@@ -486,7 +485,7 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                         <span>100</span>
                       </div>
                       <span className="font-mono-metric text-right" style={{ color: 'var(--ink-muted)' }}>
-                        QA − Exec
+                        {lang === 'en' ? 'QA − execution' : '问答 − 执行'}
                       </span>
                     </div>
 
@@ -504,13 +503,13 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                           href={buildExplorerHref({ model: row.modelId })}
                           onMouseEnter={() => setHoveredModel(row.modelId)}
                           onMouseLeave={() => setHoveredModel(null)}
-                          className="grid grid-cols-[190px_1fr_72px] items-center gap-4 rounded-xl px-2 py-2 no-underline transition-colors sm:grid-cols-[220px_1fr_84px]"
+                          className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-2 rounded-xl px-2 py-2 no-underline transition-colors sm:grid-cols-[minmax(8rem,27%)_minmax(0,1fr)_6rem] sm:gap-x-4"
                           style={{
                             background: isHovered ? 'var(--bg-subtle)' : 'transparent',
                             color: 'var(--ink-primary)',
                           }}
                         >
-                          <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="col-span-full flex min-w-0 items-center gap-2.5 sm:col-span-1">
                             <span
                               className="font-mono-metric w-4 text-right text-[11px]"
                               style={{ color: 'var(--ink-muted)' }}
@@ -853,20 +852,20 @@ export function LeaderboardPage({ index, lang, tab }: LeaderboardPageProps) {
                     <h2 tabIndex={-1} className="text-base font-bold focus:outline-none sm:text-lg">
                       {lang === 'en'
                         ? `RoboMetriX Main Leaderboard (${rankBy === 'execution' ? 'Execution' : 'Metric QA'})`
-                        : `RoboMetriX 主评测榜单（按 ${rankBy === 'execution' ? 'Execution' : 'Metric QA'} 排名）`}
+                        : `RoboMetriX 主评测榜单（按${rankBy === 'execution' ? '执行' : '度量问答'}得分排名）`}
                     </h2>
                     <p className="mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
                       {displayMode === 'paired'
                         ? lang === 'en'
-                          ? 'Cells always show Execution / Metric QA (ranked protocol highlighted) · Category-balanced mean across GAS, DDC, ARC, SPF, CGM'
-                          : '单元格统一以 Execution / Metric QA 顺序展示（当前排序协议高亮）· 五大任务类别等权平均'
+                          ? 'Each cell shows execution, then QA. The highlighted score determines the ranking. All five task categories carry equal weight in the overall score.'
+                          : '每格先显示执行分，再显示问答分。高亮项是当前的排序依据。五类任务在总均分中权重相同。'
                         : lang === 'en'
-                          ? 'Category-balanced scores across GAS (4), DDC (6), ARC (3), SPF (5), CGM (2)'
-                          : '五大类别等权均分：GAS (4)、DDC (6)、ARC (3)、SPF (5)、CGM (2)'}
+                          ? 'All five task categories carry equal weight in the overall score.'
+                          : '五类任务在总均分中权重相同。'}
                     </p>
                   </div>
                   <span className="font-mono-metric text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    Franka Panda · 20 Tasks × 10 Seeds
+                    {lang === 'en' ? 'Franka Panda · 10 scenes per task' : 'Franka Panda · 每项任务 10 个场景'}
                   </span>
                 </div>
 

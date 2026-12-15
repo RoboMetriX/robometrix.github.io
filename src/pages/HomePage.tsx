@@ -1,149 +1,33 @@
+import { useState } from 'react';
+import { ArrowRight, BarChart3, BookOpen, Check, ChevronDown, Copy, Play } from 'lucide-react';
+import { BenchmarkShowcase } from '../components/BenchmarkShowcase';
+import { PaperFigure } from '../components/PaperFigure';
 import { ResourceIcon } from '../components/ResourceIcon';
+import { Equation } from '../components/Equation';
 import { resources } from '../data/resources';
-import { useEffect, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  BarChart3,
-  BookOpen,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Database,
-  Pause,
-  Play,
-} from 'lucide-react';
-import type { CategoryId, IndexPayload, Lang } from '../types/benchmark';
 import {
   BENCHMARK_COMPARISON,
   CATEGORIES,
   CROSS_PLATFORM_RESULTS,
   CURATED_STRATEGIES,
   GUIDANCE_ABLATION,
+  MEASUREMENT_GROUPS,
   ROBOT_PLATFORMS,
   TASKS,
 } from '../data/benchmarkMeta';
-import { t } from '../lib/i18n';
+import length from '../equations/length.tex';
+import rotation from '../equations/rotation.tex';
+import overhang from '../equations/overhang.tex';
+import rail from '../equations/rail.tex';
+import gripper from '../equations/gripper.tex';
+import height from '../equations/height.tex';
+import angle from '../equations/angle.tex';
+import hinge from '../equations/hinge.tex';
 import { buildExplorerHref, buildTrajectoryHref } from '../lib/router';
-import { ScoreBar } from '../components/MetricGauge';
+import type { CategoryId, IndexPayload, Lang } from '../types/benchmark';
+import './home.css';
 
-interface HomePageProps {
-  index: IndexPayload;
-  lang: Lang;
-}
-
-interface HeroSlide {
-  id: string;
-  tagEn: string;
-  tagZh: string;
-  titleEn: string;
-  titleZh: string;
-  subtitleEn: string;
-  subtitleZh: string;
-  video: string;
-  poster: string;
-  altEn: string;
-  altZh: string;
-  primaryCta?: { labelEn: string; labelZh: string; href: string };
-  secondaryCta?: { labelEn: string; labelZh: string; href: string };
-}
-
-const HERO_SLIDES: HeroSlide[] = [
-  {
-    id: 'mosaic-20',
-    tagEn: '20-TASK LIVE MOSAIC',
-    tagZh: '20 任务同步拼接墙',
-    titleEn: '20 Parameterized Metric Tasks',
-    titleZh: '20 项参数化度量操作任务',
-    subtitleEn:
-      'Live synchronized rollouts spanning lengths, angles, areas, volumes, and multi-object formations',
-    subtitleZh: '覆盖长度、角度、面积、体积与多物体空间队形的同步实测轨迹',
-    video: './videos/hero-mosaic-20tasks.mp4',
-    poster: './videos/hero-mosaic-20tasks.jpg',
-    altEn:
-      'A 5-by-4 synchronized video mosaic showing bimanual Franka Panda robot arms executing all 20 RoboMetriX metric manipulation tasks: Stack to Height, Laptop Opening, Length Selection, Arc Slide, Drawer Pulling, Pointer Rotation, Volume Selection, Circular Placement, Rod-Angle Placement, Area Selection, Metric Overhang Push, Rectangle Formation, Height Selection, Surface-Gap Placement, Equal-Spacing Placement, Polar Placement, Linear Sliding, Two-Anchor Placement, Metric-Gap Placement, and Object Pushing.',
-    altZh:
-      '5×4 同步视频拼接墙，展示双臂 Franka Panda 机器人并行执行全部 20 项 RoboMetriX 度量操作任务：目标高度搭建、笔记本定角开盖、长度选择、圆弧滑块、拉抽屉、指针旋转、体积选择、圆周放置、细杆定角、面积选择、悬空推送、矩形队列摆瓶、高度选择、表面间距放置、等间距排列、极坐标放置、直线滑块、双锚点放置、度量间距放置与物体推移。',
-  },
-  {
-    id: 'execution-quad',
-    tagEn: 'METRIC-CONSTRAINED EXECUTION',
-    tagZh: '度量约束执行',
-    titleEn: 'Sub-Millimeter Control',
-    titleZh: '亚毫米级度量控制',
-    subtitleEn:
-      'Closed-loop physical manipulation under episode-varying numerical goals & hard validity checks',
-    subtitleZh: '在回合级变化的数值目标与硬性物理约束下完成闭环操作',
-    video: './videos/hero-execution-quad.mp4',
-    poster: './videos/hero-execution-quad.jpg',
-    altEn:
-      'Four-panel synchronized execution showcase of GPT-6 Astra stacking blocks within 0.04 mm of target height, opening a laptop lid to within 0.04 degrees, positioning three objects in a circular formation, and sliding a block along a curved arc.',
-    altZh:
-      '四分屏同步执行展示：GPT-6 Astra 以 0.04 mm 误差完成目标高度搭建、以 0.04° 误差开启笔记本屏幕、以 0.50 mm 精度完成圆周摆放，以及沿圆弧轨道精确推块。',
-    primaryCta: {
-      labelEn: 'Inspect Stack to Height in Studio',
-      labelZh: '在回放工作室查看搭建轨迹',
-      href: buildTrajectoryHref('gpt-6-astra', 'execution', 'stack_to_height', 101),
-    },
-    secondaryCta: {
-      labelEn: 'Open Leaderboard',
-      labelZh: '查看执行榜单',
-      href: '#/leaderboard',
-    },
-  },
-  {
-    id: 'qa-quad',
-    tagEn: 'EMBODIED METRIC QA',
-    tagZh: '具身度量问答',
-    titleEn: 'Active Measurement',
-    titleZh: '具身主动测量',
-    subtitleEn:
-      'Frontier VLMs spontaneously turn robot arms and wrist cameras into physical measuring instruments',
-    subtitleZh: '前沿 VLM 自发将双臂与腕部相机转化为物理测距、对齐与参考探针',
-    video: './videos/hero-qa-quad.mp4',
-    poster: './videos/hero-qa-quad.jpg',
-    altEn:
-      'Four-panel synchronized Embodied Metric QA showcase where GPT-6 Astra lowers its wrist camera to estimate cuboid volumes, scans screwdrivers for length selection, probes laptop hinge height bimanually, and measures circular anchor coordinates.',
-    altZh:
-      '四分屏具身度量问答展示：GPT-6 Astra 主动下移腕部相机反推长方体体积、扫描测量螺丝刀长度、双臂协同定位笔记本铰链高度，并测量圆周锚点坐标。',
-    primaryCta: {
-      labelEn: 'Inspect Volume QA Trajectory',
-      labelZh: '查看体积主动测量轨迹',
-      href: buildTrajectoryHref('gpt-6-astra', 'qa', 'volume_select', 100),
-    },
-    secondaryCta: {
-      labelEn: 'Inspect Matched Execution',
-      labelZh: '查看同场景执行轨迹',
-      href: buildTrajectoryHref('gpt-6-astra', 'execution', 'volume_select', 100),
-    },
-  },
-  {
-    id: 'paired-gap',
-    tagEn: 'PAIRED PROTOCOLS · MATCHED SCENES',
-    tagZh: '同场景配对协议对比',
-    titleEn: 'Understanding–Execution Gap',
-    titleZh: '度量理解与物理执行鸿沟',
-    subtitleEn:
-      'On identical layouts, GPT-6 Astra scores 83.3 in Metric QA yet drops to 53.2 in closed-loop Execution',
-    subtitleZh: '在完全相同的初始场景下，GPT-6 Astra 的 QA 均值达 83.3，但闭环执行降至 53.2',
-    video: './videos/hero-paired-split.mp4',
-    poster: './videos/hero-paired-split.jpg',
-    altEn:
-      'Side-by-side matched-scene comparison on Volume Selection seed 100: on the left, GPT-6 Astra accurately measures cuboid volumes in Embodied Metric QA (score 90.0); on the right, independent Execution mis-binds the candidate block and fails (score 0.0).',
-    altZh:
-      '体积选择 seed-100 同初始场景左右对比：左侧 GPT-6 Astra 在具身度量问答中准确测出长方体体积（90.0 分）；右侧独立执行阶段却选错候选木块放入目标区（0.0 分）。',
-    primaryCta: {
-      labelEn: 'Inspect Volume Rollout (QA ↔ Exec)',
-      labelZh: '查看体积任务配对轨迹',
-      href: buildTrajectoryHref('gpt-6-astra', 'qa', 'volume_select', 100),
-    },
-    secondaryCta: {
-      labelEn: 'Inspect Frontier Gap Chart',
-      labelZh: '查看鸿沟前沿图',
-      href: '#/leaderboard',
-    },
-  },
-];
+const strategyEquations = { length, height, rotation, angle, overhang, rail, gripper, hinge };
 
 const BIBTEX_SNIPPET = `@misc{gong2026robometrix,
   title = {{RoboMetriX}: Benchmarking Metric-Constrained Manipulation for Vision-Language Models},
@@ -155,1214 +39,399 @@ const BIBTEX_SNIPPET = `@misc{gong2026robometrix,
   url = {https://arxiv.org/abs/2612.08560v1}
 }`;
 
-export function HomePage({ index, lang }: HomePageProps) {
-  const tr = t(lang);
-  const [slideIdx, setSlideIdx] = useState(0);
-  const [videoFailed, setVideoFailed] = useState<Record<string, boolean>>({});
-  const [isPaused, setIsPaused] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'ALL'>('ALL');
-  const [bibCopied, setBibCopied] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  const slide = HERO_SLIDES[slideIdx];
-  const prevSlide = HERO_SLIDES[(slideIdx - 1 + HERO_SLIDES.length) % HERO_SLIDES.length];
-  const nextSlide = HERO_SLIDES[(slideIdx + 1) % HERO_SLIDES.length];
-
-  const visibleTasks =
-    selectedCategory === 'ALL' ? TASKS : TASKS.filter((item) => item.category === selectedCategory);
-
-  const stepSlide = (delta: number) => {
-    setSlideIdx((prev) => (prev + delta + HERO_SLIDES.length) % HERO_SLIDES.length);
+function Masthead({ lang, index }: { lang: Lang; index: IndexPayload }) {
+  const en = lang === 'en';
+  const goToCitation = () => {
+    const heading = document.querySelector<HTMLElement>('#bibtex h2');
+    heading?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+    heading?.focus({ preventScroll: true });
   };
-
-  const handleCopyBibtex = async () => {
-    try {
-      await navigator.clipboard.writeText(BIBTEX_SNIPPET);
-      setBibCopied(true);
-      window.setTimeout(() => setBibCopied(false), 2000);
-    } catch {
-      setBibCopied(false);
-    }
-  };
-
-  useEffect(() => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (isPaused) {
-      vid.pause();
-    } else {
-      vid.play().catch(() => {});
-    }
-  }, [isPaused, slideIdx]);
-
-  const showVideo = !videoFailed[slide.id];
 
   return (
-    <div className="pb-24">
-      {/* Top Centered Academic Paper Masthead + Colored Scale Strip */}
-      <header className="mx-auto max-w-[1380px] px-5 pb-6 pt-8 text-center sm:px-8 sm:pt-10 lg:px-10">
-        <div className="mx-auto max-w-5xl space-y-4">
-          <h1 className="font-display text-3xl font-semibold leading-[1.18] tracking-tight sm:text-4xl lg:text-[2.6rem]">
-            {lang === 'en' ? (
-              <>
-                Robo<span style={{ color: 'var(--accent-primary)' }}>Metri</span>
-                <span style={{ color: 'var(--accent-amber)' }}>X</span>: Benchmarking
-                Metric-Constrained
-                <br className="hidden md:inline" /> Manipulation for Vision-Language Models
-              </>
-            ) : (
-              <>
-                Robo<span style={{ color: 'var(--accent-primary)' }}>Metri</span>
-                <span style={{ color: 'var(--accent-amber)' }}>X</span>：面向视觉语言模型的
-                <br className="hidden md:inline" />
-                度量约束机器人操作评测基准
-              </>
-            )}
-          </h1>
-
-          {/* Project resources */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <a
-              href="#/leaderboard"
-              className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white no-underline shadow-sm transition-opacity hover:opacity-90"
-              style={{ background: '#1a73e8' }}
-            >
-              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'en' ? 'Leaderboard' : '评测榜单'}</span>
+    <header>
+      <div className="masthead">
+        <h1>
+          <span className="masthead-wordmark">Robo<span className="rmx-wordmark-metri">Metri</span><span className="rmx-wordmark-x">X</span></span>
+          {en ? (
+            <>: Benchmarking Metric-Constrained Manipulation for Vision-Language Models</>
+          ) : (
+            <span className="masthead-subtitle">
+              <span className="masthead-title-colon">：</span>
+              <span>面向视觉语言模型的<br className="masthead-title-break" />度量约束机器人操作<wbr />评测基准</span>
+            </span>
+          )}
+        </h1>
+        <div className="project-links">
+          <div>
+            <a className="project-action" href="#/leaderboard">
+              <BarChart3 size={17} aria-hidden="true" />{en ? 'Leaderboard' : '评测榜单'}
             </a>
-            <a
-              href="#/explorer"
-              className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-              style={{
-                borderColor: 'var(--line-strong)',
-                background: 'var(--bg-surface)',
-                color: 'var(--ink-primary)',
-              }}
-            >
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'en' ? 'Explore 3,600 runs' : '浏览 3,600 条轨迹'}</span>
+            <a className="project-action" href="#/explorer">
+              <Play size={16} aria-hidden="true" />{en ? 'Explore trajectories' : '浏览轨迹'}
             </a>
+          </div>
+          <div>
             {([
               [resources.paper, 'arxiv', 'Paper', '论文'],
-              [resources.code, 'github', 'Code', '代码仓库'],
+              [resources.code, 'github', 'Code', '代码'],
               [resources.assets, 'huggingface', 'Simulation assets', '仿真资产'],
-              [resources.data, 'huggingface', 'Trajectory data', '轨迹数据'],
-            ] as const).map(([href, icon, en, zh]) => (
-              <a
-                key={href}
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-                style={{
-                  borderColor: 'var(--line-strong)',
-                  background: 'var(--bg-surface)',
-                  color: 'var(--ink-primary)',
-                }}
-              >
-                <ResourceIcon name={icon} />
-                <span>{lang === 'en' ? en : zh}</span>
+              [resources.data, 'huggingface', 'Data', '轨迹数据'],
+            ] as const).map(([href, icon, label, zh]) => (
+              <a key={href} href={href} target="_blank" rel="noreferrer">
+                <ResourceIcon name={icon} />{en ? label : zh}
               </a>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-                  ? 'auto'
-                  : 'smooth';
-                const section = document.getElementById('bibtex');
-                section?.scrollIntoView({ behavior, block: 'start' });
-                section?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-              style={{
-                borderColor: 'var(--line-strong)',
-                background: 'var(--bg-surface)',
-                color: 'var(--ink-primary)',
-              }}
-            >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>BibTeX</span>
+            <button type="button" onClick={goToCitation}>
+              <BookOpen size={16} aria-hidden="true" />BibTeX
             </button>
           </div>
+        </div>
+        <dl className="benchmark-stats">
+          {[
+            { id: 'tasks', value: TASKS.length, label: en ? 'Tasks' : '操作任务' },
+            { id: 'models', value: index.models.length, label: en ? 'Models' : '模型' },
+            { id: 'trajectories', value: index.total_episodes.toLocaleString('en-US'), label: en ? 'Trajectories' : '交互轨迹' },
+            { id: 'platforms', value: ROBOT_PLATFORMS.length, label: en ? 'Platforms' : '机器人平台' },
+          ].map(({ id, value, label }) => (
+            <div key={id} data-stat={id}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+      </div>
+      <BenchmarkShowcase lang={lang} />
+    </header>
+  );
+}
 
-          {/* Color-Accented 5-Column Benchmark Scale Strip right above Video */}
-          <dl
-            className="mx-auto mt-6 grid max-w-4xl grid-cols-2 gap-3 rounded-2xl border px-3 py-4 sm:grid-cols-5 sm:gap-0 sm:divide-x"
-            style={{
-              borderColor: 'var(--line-subtle)',
-              background: 'var(--bg-surface)',
-            }}
-          >
-            {[
-              { val: '20', label: tr.kpiTasks, color: 'var(--kpi-1)' },
-              { val: '9', label: tr.kpiModels, color: 'var(--kpi-2)' },
-              { val: index.total_episodes.toLocaleString(), label: tr.kpiTrajs, color: 'var(--kpi-3)' },
-              { val: '6.03B', label: tr.kpiTokens, color: 'var(--kpi-4)' },
-              { val: '6', label: tr.kpiRobots, color: 'var(--kpi-5)' },
-            ].map((kpi) => (
-              <div key={kpi.label} className="px-2" style={{ borderColor: 'var(--line-subtle)' }}>
-                <dd
-                  className="tabular-nums-clean text-2xl font-bold tracking-tight sm:text-[1.65rem]"
-                  style={{ color: kpi.color }}
-                >
-                  {kpi.val}
-                </dd>
-                <dt className="mt-0.5 text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  {kpi.label}
-                </dt>
+function Overview({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  return (
+    <section id="abstract" className="research-section overview" aria-labelledby="overview-heading">
+      <h2 id="overview-heading">{en ? 'From measurement to action' : '从测量到操作'}</h2>
+      <div className="overview-grid overview-feature">
+        <div className="overview-copy">
+          <p>{en
+            ? 'Can a model measure the length of five screwdrivers, then pick out the one that matches a given length? RoboMetriX tests these two skills in separate trials.'
+            : '给机器人五把螺丝刀，它能测出每一把的长度吗？如果让它把指定长度的那一把放进工具箱，它又能做对吗？RoboMetriX 把这两个问题分开评测。'}</p>
+          <p>{en
+            ? 'Both trials start from the same scene. In the measurement trial, the model moves the robot to answer questions about the objects. In the execution trial, it must put the right screwdriver in the toolbox without seeing its earlier answers.'
+            : '模型从同一初始场景出发，独立完成两次试验。问答时，它可以移动机械臂来测量。执行时，它需要自己重新获取信息并完成操作，无法看到问答结果。'}</p>
+          <p>{en
+            ? 'We tested nine vision-language models on Franka Panda in simulation. All nine scored higher on measurement than on execution.'
+            : '我们在仿真环境中使用 Franka Panda 测试了 9 个视觉语言模型。所有模型的问答得分都高于执行得分。'}</p>
+          <a className="paper-link" href={resources.paper} target="_blank" rel="noreferrer">
+            {en ? 'Read the paper' : '阅读论文'} <ArrowRight size={16} />
+          </a>
+        </div>
+        <PaperFigure lang={lang} src="./images/overview.jpg" width={1568} height={1003}
+          title={en ? 'RoboMetriX tasks, evaluation and results' : 'RoboMetriX 任务、评测方法与结果'} />
+      </div>
+    </section>
+  );
+}
+
+function Method({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  const parts = [
+    {
+      title: en ? 'Metric constraints' : '度量约束',
+      text: en
+        ? 'Build a single tower in the green area. Its top should be 15\u00a0cm above the tabletop.'
+        : '在绿色区域内搭一座积木塔。从桌面量起，塔顶的目标高度为 15\u00a0厘米。',
+    },
+    {
+      title: en ? 'Scene measurements' : '场景测量',
+      text: en
+        ? 'The blocks have different heights. The model moves the wrist camera and uses the changing views to estimate how tall each block is.'
+        : '每块积木的高度都不同。模型移动腕部相机，对比不同视角下的画面，估算每块积木的高度。',
+    },
+    {
+      title: en ? 'Robot manipulation' : '机器人操作',
+      text: en
+        ? 'The model selects blocks whose heights add up to 15\u00a0cm, stacks them and checks the final height. Every block must stay inside the green area.'
+        : '模型选出高度之和接近 15\u00a0厘米的积木，逐块堆叠，再检查塔高和每块积木是否都在绿色区域内。',
+    },
+  ];
+
+  return (
+    <section id="method" className="research-section" aria-labelledby="method-heading">
+      <h2 id="method-heading">{en ? 'Method' : '方法'}</h2>
+      <p className="section-intro">{en
+        ? 'Each task specifies a measurable goal. As the target or scene changes, the robot must work out what to measure and how to act on those measurements.'
+        : '每项任务都设有可测量的目标。目标值或场景布局变化时，模型需要判断该测量什么，再根据测量结果控制机器人。'}</p>
+      <div className="overview-grid method-grid">
+        <PaperFigure lang={lang} src="./images/task_design.jpg" width={1800} height={1248}
+          title={en ? 'How RoboMetriX tasks are designed' : 'RoboMetriX 的任务设计'} />
+        <div>
+          <h3>{en ? 'Task design' : '任务设计'}</h3>
+          <ol className="method-parts">
+            {parts.map(({ title, text }, i) => (
+              <li key={title}>
+                <span className="method-index" aria-hidden="true">0{i + 1}</span>
+                <div><h4>{title}</h4><p>{text}</p></div>
+              </li>
+            ))}
+          </ol>
+          <a className="paper-link" href={buildTrajectoryHref('gpt-6-astra', 'execution', 'stack_to_height', 101)}>
+            <Play size={15} aria-hidden="true" />{en ? 'Watch the robot build a 15\u00a0cm tower' : '回放搭建 15\u00a0厘米积木塔的过程'}
+          </a>
+        </div>
+      </div>
+      <details className="paper-details">
+        <summary>{en ? 'Compare with other benchmarks' : '与其他基准的对比'} <ChevronDown size={18} aria-hidden="true" /></summary>
+        <div className="table-wrapper paper-plate" tabIndex={0} role="region" aria-label={en ? 'Benchmark comparison' : '基准对比'}>
+          <table className="metric-table">
+            <thead><tr>
+              {(en ? ['Benchmark', 'Setting', 'Questions', 'Numerical goal', 'Shared starting scene']
+                : ['评测基准', '场景', '问答类型', '数值目标', '问答与执行共用初始场景']).map(label => <th key={label} scope="col">{label}</th>)}
+            </tr></thead>
+            <tbody>
+              {BENCHMARK_COMPARISON.map(row => (
+                <tr key={row.name} className={row.ours ? 'highlight-row' : undefined}>
+                  <th scope="row">{row.name}</th>
+                  <td>{en ? row.paradigmEn : row.paradigmZh}</td>
+                  <td>{en ? row.qaEn : row.qaZh}</td>
+                  <td>{en ? row.numericGoalEn : row.numericGoalZh}</td>
+                  <td>{row.paired ? (en ? 'Yes' : '是') : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  );
+}
+
+function MeasurementExamples({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  const [selected, setSelected] = useState<'all' | (typeof MEASUREMENT_GROUPS)[number]['id']>('all');
+  const groups = MEASUREMENT_GROUPS.filter(group => selected === 'all' || group.id === selected);
+
+  return (
+    <section id="findings" className="research-section" aria-labelledby="measure-heading">
+      <h2 id="measure-heading">{en ? 'How models use the robot to measure' : '模型怎样用机器人测量？'}</h2>
+      <p className="section-intro">{en
+        ? 'How tall is a block? A model can lower the camera and track how much larger the block looks, or turn it on its side and measure it with the gripper. Appendix A shows eight examples across three strategies.'
+        : '同样是测量积木高度，模型可以下移相机，观察积木在画面中放大了多少，也可以把积木侧放，用夹爪量出高度。附录 A 的八个案例展示了三种测量方法。'}</p>
+      <div className="task-filters" role="group" aria-label={en ? 'Measurement strategy' : '测量方法'}>
+        <button type="button" aria-pressed={selected === 'all'} onClick={() => setSelected('all')}>
+          {en ? 'All examples' : '全部案例'}
+        </button>
+        {MEASUREMENT_GROUPS.map(group => (
+          <button type="button" key={group.id} aria-pressed={selected === group.id} onClick={() => setSelected(group.id)}>
+            {group[lang]}
+          </button>
+        ))}
+      </div>
+      <div className="strategy-grid">
+        {groups.flatMap(group => CURATED_STRATEGIES.filter(item => item.group === group.id).map(item => {
+          const title = en ? item.titleEn : item.titleZh;
+          return (
+            <article key={item.id} className="strategy paper-plate" data-group={group.id}>
+              <div className="strategy-heading">
+                <span>{group[lang]}</span>
+                <span>{en ? 'Appendix ' : '附录 '}{item.appendix}</span>
+              </div>
+              <h3>{title}</h3>
+              <PaperFigure lang={lang} src={'./images/strategies/' + item.id + '-views.webp'}
+                detailSrc={item.diagram} title={title} width={1208} height={450} />
+              <p>{en ? item.summaryEn : item.summaryZh}</p>
+              <Equation markup={strategyEquations[item.id]} />
+              {'highlightRound' in item ? (
+                <a className="paper-link" href={buildTrajectoryHref('gpt-6-astra', item.protocol, item.taskId, 100, item.highlightRound)}>
+                  <Play size={15} aria-hidden="true" />
+                  {en ? 'Replay from round ' + item.highlightRound : '从第 ' + item.highlightRound + ' 轮回放'}
+                </a>
+              ) : (
+                <a className="paper-link" href={buildExplorerHref({ task: item.taskId, protocol: item.protocol })}>
+                  {en ? 'Browse related trials' : '浏览同类任务'} <ArrowRight size={16} aria-hidden="true" />
+                </a>
+              )}
+            </article>
+          );
+        }))}
+      </div>
+    </section>
+  );
+}
+
+function Results({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  return (
+    <section className="research-section results-grid">
+      <div className="space-y-5">
+        <h2>{en ? 'Where execution falls short' : '测得准，为什么还会选错？'}</h2>
+        <p>{en
+          ? 'Across nine models, better measurement scores generally went with better execution scores. GPT-6 Astra led both evaluations, scoring 83.32 in QA and 53.19 in execution.'
+          : '在 9 个模型中，测量越准确的模型，执行得分通常也越高。GPT-6 Astra 在两项评测中都排名第一，问答得 83.32 分，执行得 53.19 分。'}</p>
+        <PaperFigure lang={lang} src="./images/qa_execution_correlation.png" width={1440} height={762}
+          title={en ? 'Measurement and execution scores across nine models' : '9 个模型的问答与执行得分'} />
+        <a className="paper-link" href="#/leaderboard">{en ? 'Compare all models' : '比较全部模型'} <ArrowRight size={16} /></a>
+      </div>
+      <div className="space-y-5">
+        <h3>{en ? 'Choosing the right object' : '从五个候选物体中选出目标'}</h3>
+        <p>{en
+          ? 'Using Astra’s saved measurements to pick the closest match identified the right object in all 10 scenes for both length and volume. In independent trials, Astra completed the task in only 2 of 10 scenes for length and 3 of 10 for volume.'
+          : '用 Astra 的问答结果，选出测量值最接近目标的物体，长度和体积两项任务各 10 个场景都能选对。但独立执行时，长度任务仅成功 2 次，体积任务仅成功 3 次。'}</p>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <a className="paper-link" href={buildTrajectoryHref('gpt-6-astra', 'qa', 'length_select', 100)}>
+            <Play size={15} />{en ? 'Screwdriver lengths' : '测量螺丝刀长度'}
+          </a>
+          <a className="paper-link" href={buildTrajectoryHref('gpt-6-astra', 'qa', 'volume_select', 100)}>
+            <Play size={15} />{en ? 'Block volumes' : '测量木块体积'}
+          </a>
+        </div>
+        <h3 className="pt-3">{en ? 'Prompting the model to measure first' : '先测量再抓取，效果如何？'}</h3>
+        <p>{en
+          ? 'On 40 new scenes per task, asking Astra to measure and compare all five objects before grasping improved its success rate.'
+          : '每项任务各用 40 个新场景进行对照。要求 Astra 抓取前先测量并比较全部五个物体，两项任务的成功率都有提升。'}</p>
+        {GUIDANCE_ABLATION.map(row => (
+          <div className="guidance" key={row.taskEn}>
+            <h4>{en ? row.taskEn : row.taskZh}</h4>
+            {([ [en ? 'Original' : '原始指令', row.origPct, row.origCount], [en ? 'Measure first' : '先测量再抓取', row.guidedPct, row.guidedCount] ] as const).map(([label, pct, count]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <span className="bar-track" aria-hidden="true"><span style={{ width: pct + '%' }} /></span>
+                <span className="guidance-value"><strong>{pct.toFixed(1)}%</strong> <span>({count.replaceAll(' ', '')})</span></span>
               </div>
             ))}
-          </dl>
-        </div>
-      </header>
-
-      {/* Full-Bleed Cinema Peek-Carousel with 20-Task Live Mosaic */}
-      <section className="overflow-x-clip pb-8 pt-2" aria-label="Featured RoboMetriX showcase">
-        <div className="relative mx-auto flex max-w-[1680px] items-center justify-center px-4 sm:px-6">
-          {/* Left Peek Card (XL+) */}
-          <button
-            type="button"
-            onClick={() => stepSlide(-1)}
-            aria-label={lang === 'en' ? `Previous slide: ${prevSlide.titleEn}` : `上一项：${prevSlide.titleZh}`}
-            className="group relative hidden h-[min(64vh,540px)] w-[11vw] max-w-[160px] shrink-0 -translate-x-5 overflow-hidden rounded-[26px] border shadow-md transition-transform duration-300 hover:scale-[1.02] xl:block"
-            style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-surface)' }}
-          >
-            <img
-              src={prevSlide.poster}
-              alt=""
-              aria-hidden="true"
-              width={640}
-              height={360}
-              className="h-full w-full object-cover opacity-85 transition-opacity group-hover:opacity-100"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-black/20 to-transparent" />
-          </button>
-
-          {/* Center Flagship Rounded Video Stage */}
-          <div className="cinema-stage relative aspect-[16/9] max-h-[590px] w-full max-w-[1220px] shrink-0 overflow-hidden rounded-[26px] shadow-xl">
-            {showVideo ? (
-              <video
-                ref={videoRef}
-                key={slide.id}
-                src={slide.video}
-                poster={slide.poster}
-                width={1920}
-                height={1080}
-                autoPlay={!isPaused}
-                loop
-                muted
-                playsInline
-                preload="metadata"
-                aria-describedby={`hero-desc-${slide.id}`}
-                onError={() => setVideoFailed((prev) => ({ ...prev, [slide.id]: true }))}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <img
-                src={slide.poster}
-                alt={lang === 'en' ? slide.altEn : slide.altZh}
-                width={1920}
-                height={1080}
-                className="h-full w-full object-cover"
-              />
-            )}
-
-            <p id={`hero-desc-${slide.id}`} className="sr-only-status">
-              {lang === 'en' ? slide.altEn : slide.altZh}
-            </p>
-
-            {/* Clean Zero-Blur Photographic Scrim */}
-            <div className="hero-optical-scrim pointer-events-none absolute inset-0" aria-hidden="true" />
-
-            {/* Subtle 4-Corner Optical Calibration Viewfinder Brackets */}
-            <div className="pointer-events-none absolute inset-4 sm:inset-6" aria-hidden="true">
-              <span className="absolute left-0 top-0 h-4 w-4 border-l border-t border-white/35" />
-              <span className="absolute right-0 top-0 h-4 w-4 border-r border-t border-white/35" />
-              <span className="absolute bottom-0 left-0 h-4 w-4 border-b border-l border-white/35" />
-              <span className="absolute bottom-0 right-0 h-4 w-4 border-b border-r border-white/35" />
-            </div>
-
-            {/* Clean Centered Slide Overlay */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center sm:px-12">
-              <span className="font-mono-metric mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/45 px-3.5 py-1 text-[11px] font-medium tracking-wider text-white/90 backdrop-blur-md">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-sky-400" />
-                <span>{lang === 'en' ? slide.tagEn : slide.tagZh}</span>
-              </span>
-
-              <div className="font-display text-3xl font-bold tracking-tight text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-                {lang === 'en' ? slide.titleEn : slide.titleZh}
-              </div>
-
-              <p className="mt-3 max-w-3xl text-balance text-sm font-medium leading-relaxed text-white/95 drop-shadow-[0_1px_12px_rgba(0,0,0,0.65)] sm:text-lg">
-                {lang === 'en' ? slide.subtitleEn : slide.subtitleZh}
-              </p>
-
-              {slide.primaryCta || slide.secondaryCta ? (
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                  {slide.primaryCta ? (
-                    <a
-                      href={slide.primaryCta.href}
-                      className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 no-underline shadow-lg transition-colors hover:bg-slate-100"
-                    >
-                      <span>
-                        {lang === 'en' ? slide.primaryCta.labelEn : slide.primaryCta.labelZh}
-                      </span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  ) : null}
-                  {slide.secondaryCta ? (
-                    <a
-                      href={slide.secondaryCta.href}
-                      className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-slate-950/45 px-5 py-2.5 text-sm font-semibold text-white no-underline backdrop-blur-md transition-colors hover:bg-slate-950/65"
-                    >
-                      <span>
-                        {lang === 'en' ? slide.secondaryCta.labelEn : slide.secondaryCta.labelZh}
-                      </span>
-                    </a>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-
-            {/* Bottom Instrumentation Bar inside Stage (Pause always reachable, WCAG 2.2.2) */}
-            <div className="absolute inset-x-4 bottom-3 flex items-center justify-end sm:inset-x-10 sm:bottom-5 sm:justify-between">
-              <span className="font-mono-metric hidden text-[11px] tracking-wider text-white/75 sm:inline">
-                0{slideIdx + 1} / 0{HERO_SLIDES.length} · CALIBRATED METROLOGY VIEW
-              </span>
-              {showVideo ? (
-                <button
-                  type="button"
-                  onClick={() => setIsPaused((p) => !p)}
-                  aria-pressed={isPaused}
-                  aria-label={
-                    isPaused
-                      ? lang === 'en'
-                        ? 'Play background showcase video'
-                        : '播放背景演示视频'
-                      : lang === 'en'
-                        ? 'Pause background showcase video'
-                        : '暂停背景演示视频'
-                  }
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/60 px-3 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-slate-950/80"
-                >
-                  {isPaused ? (
-                    <>
-                      <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                      <span>{lang === 'en' ? 'Play' : '播放'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="h-3 w-3" aria-hidden="true" />
-                      <span>{lang === 'en' ? 'Pause' : '暂停'}</span>
-                    </>
-                  )}
-                </button>
-              ) : null}
-            </div>
+            <p>{en ? `Wrong-object placements fell from ${row.wrongOrig.replaceAll(' ', '')} to ${row.wrongGuided.replaceAll(' ', '')}.`
+              : `放错物体的次数从 ${row.wrongOrig.split(' / ')[0]} 次降到 ${row.wrongGuided.split(' / ')[0]} 次。`}</p>
           </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-          {/* Right Peek Card (XL+) */}
-          <button
-            type="button"
-            onClick={() => stepSlide(1)}
-            aria-label={lang === 'en' ? `Next slide: ${nextSlide.titleEn}` : `下一项：${nextSlide.titleZh}`}
-            className="group relative hidden h-[min(64vh,540px)] w-[11vw] max-w-[160px] shrink-0 translate-x-5 overflow-hidden rounded-[26px] border shadow-md transition-transform duration-300 hover:scale-[1.02] xl:block"
-            style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-surface)' }}
-          >
-            <img
-              src={nextSlide.poster}
-              alt=""
-              aria-hidden="true"
-              width={640}
-              height={360}
-              className="h-full w-full object-cover opacity-85 transition-opacity group-hover:opacity-100"
-            />
-            <div className="absolute inset-0 bg-gradient-to-l from-black/20 to-transparent" />
+function TaskGallery({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  const [category, setCategory] = useState<CategoryId | 'ALL'>('ALL');
+  const visible = TASKS.filter(task => category === 'ALL' || task.category === category);
+  return (
+    <section id="tasks" className="research-section">
+      <h2>{en ? 'Explore the 20 tasks' : '浏览 20 项操作任务'}</h2>
+      <div className="task-filters" role="group" aria-label={en ? 'Task category' : '任务类别'}>
+        <button type="button" aria-pressed={category === 'ALL'} onClick={() => setCategory('ALL')}>
+          {en ? 'All tasks' : '全部任务'}
+        </button>
+        {CATEGORIES.map(cat => (
+          <button key={cat.id} type="button" aria-pressed={category === cat.id} onClick={() => setCategory(cat.id)}>
+            {en ? cat.shortEn : cat.nameZh}
           </button>
-        </div>
-
-        {/* Minimal Tactile Pager Strip right underneath the Hero Stage */}
-        <div className="mt-5 flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => stepSlide(-1)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            style={{
-              borderColor: 'var(--line-strong)',
-              background: 'var(--bg-surface)',
-              color: 'var(--ink-primary)',
-            }}
-            aria-label={lang === 'en' ? 'Previous showcase' : '上一条展示'}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          <div className="flex items-center gap-1" role="group" aria-label="Choose showcase slide">
-            {HERO_SLIDES.map((s, idx) => {
-              const active = idx === slideIdx;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={
-                    lang === 'en'
-                      ? `Show slide ${idx + 1}: ${s.titleEn}`
-                      : `切换至第 ${idx + 1} 项：${s.titleZh}`
-                  }
-                  onClick={() => setSlideIdx(idx)}
-                  className="inline-flex min-h-[28px] min-w-[28px] items-center justify-center rounded-full px-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="block h-2 rounded-full transition-all"
-                    style={{
-                      width: active ? '28px' : '8px',
-                      background: active ? 'var(--ink-primary)' : 'var(--line-strong)',
-                    }}
-                  />
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => stepSlide(1)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            style={{
-              borderColor: 'var(--line-strong)',
-              background: 'var(--bg-surface)',
-              color: 'var(--ink-primary)',
-            }}
-            aria-label={lang === 'en' ? 'Next showcase' : '下一条展示'}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      </section>
-
-      {/* Main Academic Paper Narrative Sections */}
-      <div className="mx-auto max-w-[1380px] space-y-20 border-t px-5 pt-14 sm:px-8 lg:px-10" style={{ borderColor: 'var(--line-subtle)' }}>
-        {/* 01 · Abstract & Benchmark Overview Figure */}
-        <section id="abstract" className="grid items-start gap-10 lg:grid-cols-12">
-          <div className="space-y-6 lg:col-span-5">
-            <div className="space-y-2">
-              <div className="font-mono-metric text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
-                01 — {lang === 'en' ? 'Abstract' : '论文摘要'}
-              </div>
-              <h2 className="font-editorial text-3xl font-semibold tracking-tight">
-                {lang === 'en' ? 'Overview & Motivation' : '研究动机与核心贡献'}
-              </h2>
+        ))}
+      </div>
+      <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        {visible.map(task => (
+          <a className="task-link group" key={task.id} href={buildExplorerHref({ task: task.id })}>
+            <div className="aspect-[4/3] overflow-hidden rounded-xl">
+              <img src={'./images/tasks/' + task.id + '.jpg'} alt="" loading="lazy" width={640} height={480}
+                className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
             </div>
+            <h3>{en ? task.nameEn : task.nameZh} <ArrowRight size={17} aria-hidden="true" /></h3>
+            <p>{en ? task.execEn : task.execZh}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-            <div className="space-y-4 text-[15px] leading-[1.78]" style={{ color: 'var(--ink-secondary)' }}>
-              {lang === 'en' ? (
-                <>
-                  <p>
-                    General-purpose vision-language models (VLMs) show promise in robotic manipulation,
-                    yet their ability to satisfy explicit metric goals remains largely unexamined.
-                    Satisfying such goals requires both{' '}
-                    <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                      interactive metric reasoning
-                    </strong>{' '}
-                    to acquire physical measurements and{' '}
-                    <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                      metric-grounded execution
-                    </strong>{' '}
-                    to translate them into manipulation outcomes.
-                  </p>
-                  <p>
-                    We introduce{' '}
-                    <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                      RoboMetriX
-                    </strong>
-                    , comprising 20 parameterized manipulation tasks with episode-varying numerical
-                    constraints on lengths, angles, areas, and volumes. Two paired protocols—Embodied
-                    Metric QA and Metric-Constrained Execution—evaluate these capabilities in matched
-                    initial scenes across 9 frontier VLMs and 3,600 trajectories (~6.03B tokens).
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p>
-                    通用视觉语言模型（VLM）在机器人操作领域展现出显著潜力，但其在显式数值度量目标上的能力仍缺乏系统评估。完成此类任务同时要求模型具备
-                    <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                      交互式度量推理
-                    </strong>
-                    （主动获取物理尺寸、角度与空间坐标）与
-                    <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                      度量驱动执行
-                    </strong>
-                    （将测量结果转化为满足物理约束的操作动作）。
-                  </p>
-                  <p>
-                    本文提出{' '}
-                    <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                      RoboMetriX
-                    </strong>
-                    ，涵盖长度、角度、面积与体积四类物理量的 20 项参数化操作任务，通过「具身度量问答（Embodied
-                    Metric QA）」与「度量约束执行（Metric-Constrained Execution）」双协议在完全一致的初始场景中系统评测
-                    9 个前沿 VLM（共 3,600 条轨迹、约 6.03B tokens）。
-                  </p>
-                </>
-              )}
-            </div>
-
-            {/* 3 Concise Paper Contributions */}
-            <ol className="space-y-3 border-t pt-5" style={{ borderColor: 'var(--line-subtle)' }}>
-              {[
-                {
-                  num: 'C1',
-                  en: 'Paired active measurement & variable-goal execution on identical initial scenes to decouple perception from control.',
-                  zh: '同初始场景配对评测主动物理测量与动态数值操作，直接剥离感知误差与执行失败。',
-                },
-                {
-                  num: 'C2',
-                  en: '3,600-trajectory study uncovering emergent robotic measurement strategies alongside a persistent understanding–execution gap.',
-                  zh: '基于 3,600 条完整轨迹揭示 VLM 自发涌现的三类具身测量策略，并量化理解与执行间的显著鸿沟。',
-                },
-                {
-                  num: 'C3',
-                  en: 'Unified Isaac Sim 6.0.1 / Isaac Lab 3.0 / cuRobo framework supporting metric-scaled OBJ → USD asset generation and 6 robot platforms.',
-                  zh: '基于 Isaac Sim 6.0.1 / Isaac Lab 3.0 与 cuRobo 构建统一多机型评测与物理尺寸资产生成框架。',
-                },
-              ].map((c) => (
-                <li key={c.num} className="flex gap-3 text-sm leading-relaxed">
-                  <span
-                    className="font-mono-metric mt-0.5 shrink-0 text-xs font-semibold"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    {c.num}
-                  </span>
-                  <span style={{ color: 'var(--ink-secondary)' }}>
-                    {lang === 'en' ? c.en : c.zh}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <figure className="paper-plate overflow-hidden lg:col-span-7">
-            <div className="bg-white p-3 sm:p-4">
-              <img
-                src="./images/overview.jpg"
-                alt="Figure 1: Overview of RoboMetriX benchmark, paired evaluation protocols, leaderboard summary across 9 frontier VLMs, and emergent interactive measurement strategies."
-                width={1600}
-                height={1000}
-                className="w-full rounded object-contain"
-              />
-            </div>
-            <figcaption
-              className="border-t px-5 py-3.5 text-xs leading-relaxed"
-              style={{ borderColor: 'var(--line-subtle)', color: 'var(--ink-secondary)' }}
-            >
-              <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                {lang === 'en' ? 'Figure 1.' : '图 1.'}
-              </strong>{' '}
-              {lang === 'en'
-                ? 'Overview of RoboMetriX. Every episode pairs Embodied Metric QA and Metric-Constrained Execution across 20 tasks, revealing emergent measurement strategies and a pronounced gap between metric understanding and closed-loop execution.'
-                : 'RoboMetriX 基准总览：涵盖度量约束任务设计、配对评测协议、9 个前沿 VLM 在 3,600 条轨迹上的评测结果，以及模型自发涌现的主动测量策略。'}
-            </figcaption>
+function Platforms({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  return (
+    <section id="framework" className="research-section">
+      <h2>{en ? 'Six robot platforms' : '六种机器人平台'}</h2>
+      <p className="section-intro">{en
+        ? 'The simulator uses Isaac Lab and cuRobo. The same controls set the position and orientation of each arm and the opening of each gripper across all six platforms.'
+        : '仿真框架基于 Isaac Lab 和 cuRobo。模型可以通过同一套接口控制六种机器人的机械臂末端位置、姿态和夹爪开合。'}</p>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        {ROBOT_PLATFORMS.map(robot => (
+          <figure key={robot.id} className="text-center">
+            <img src={robot.image} alt="" width={480} height={480} loading="lazy" className="aspect-square w-full rounded-xl object-contain" />
+            <figcaption className="mt-3 font-semibold">{robot.name}</figcaption>
           </figure>
-        </section>
-
-        {/* 02 · Paired Evaluation Protocols, Task Design Figure & Benchmark Comparison Table */}
-        <section
-          id="protocols"
-          className="space-y-10 border-t pt-16"
-          style={{ borderColor: 'var(--line-subtle)' }}
-        >
-          <div className="grid items-start gap-10 lg:grid-cols-12">
-            <div className="space-y-6 lg:col-span-5">
-              <div className="space-y-2">
-                <div className="font-mono-metric text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
-                  02 — {lang === 'en' ? 'Methodology' : '评测方法'}
-                </div>
-                <h2 className="font-editorial text-3xl font-semibold tracking-tight">
-                  {tr.sectionWhyTitle}
-                </h2>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                  {tr.sectionWhyLead}
-                </p>
-              </div>
-
-              {/* Protocol I */}
-              <div
-                className="paper-plate space-y-2.5 p-5"
-                style={{ borderLeftWidth: '3px', borderLeftColor: 'var(--accent-primary)' }}
-              >
-                <div className="font-mono-metric text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-                  Protocol I · Active Metric Acquisition
-                </div>
-                <h3 className="text-base font-semibold">{tr.protocolQaTitle}</h3>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                  {tr.protocolQaDesc}
-                </p>
-                <code
-                  className="font-mono-metric block rounded px-3 py-1.5 text-xs"
-                  style={{ background: 'var(--bg-subtle)', color: 'var(--ink-primary)' }}
-                >
-                  S_QA = mean_i [ 100 · max(0, 1 − e_i / τ_i) ]
-                </code>
-              </div>
-
-              {/* Protocol II */}
-              <div
-                className="paper-plate space-y-2.5 p-5"
-                style={{ borderLeftWidth: '3px', borderLeftColor: 'var(--accent-amber)' }}
-              >
-                <div className="font-mono-metric text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-amber)' }}>
-                  Protocol II · Closed-Loop Physical Control
-                </div>
-                <h3 className="text-base font-semibold">{tr.protocolExecTitle}</h3>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                  {tr.protocolExecDesc}
-                </p>
-                <code
-                  className="font-mono-metric block rounded px-3 py-1.5 text-xs"
-                  style={{ background: 'var(--bg-subtle)', color: 'var(--ink-primary)' }}
-                >
-                  S_Exec = I[valid] · min_i [ 100 · max(0, 1 − e_i / τ_i) ]
-                </code>
-              </div>
-
-              <p className="font-mono-metric text-xs" style={{ color: 'var(--ink-muted)' }}>
-                {lang === 'en'
-                  ? 'Tolerances τ: 1.0 cm (length/distance) · 1.0° (angle) · 2.0 cm² (area) · 5.0 cm³ (volume)'
-                  : '物理容差 τ：1.0 cm（长度/位移）· 1.0°（角度）· 2.0 cm²（面积）· 5.0 cm³（体积）'}
-              </p>
-            </div>
-
-            <figure className="paper-plate overflow-hidden lg:col-span-7">
-              <div className="bg-white p-3 sm:p-4">
-                <img
-                  src="./images/task_design.jpg"
-                  alt="Figure 2: Task design across four metric quantity types (length, angle, area, volume), constraint composition, environment metric information acquisition, and metric-grounded manipulation."
-                  width={1600}
-                  height={1100}
-                  loading="lazy"
-                  className="w-full rounded object-contain"
-                />
-              </div>
-              <figcaption
-                className="border-t px-5 py-3.5 text-xs leading-relaxed"
-                style={{ borderColor: 'var(--line-subtle)', color: 'var(--ink-secondary)' }}
-              >
-                <strong className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                  {lang === 'en' ? 'Figure 2.' : '图 2.'}
-                </strong>{' '}
-                {lang === 'en'
-                  ? 'Task design in RoboMetriX: metric constraints span four physical quantity types and multi-constraint compositions, requiring online scene measurement followed by verified physical execution.'
-                  : 'RoboMetriX 任务构造框架：覆盖四类物理量与复合约束，要求模型在执行前在线观测与测量场景信息，并满足严格的几何与物理有效性校验。'}
-              </figcaption>
-            </figure>
-          </div>
-
-          {/* Table 1: Full-Width Booktabs Benchmark Positioning */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold">
-                <span className="font-mono-metric mr-2" style={{ color: 'var(--accent-primary)' }}>
-                  {lang === 'en' ? 'Table 1.' : '表 1.'}
-                </span>
-                {lang === 'en'
-                  ? 'Comparison with Spatial Reasoning and Embodied Manipulation Benchmarks'
-                  : '与现有空间推理及具身操作基准的特性对比'}
-              </h3>
-              <span className="font-mono-metric text-xs" style={{ color: 'var(--ink-muted)' }}>
-                {lang === 'en'
-                  ? 'Paired = identical initial scenes for QA & Execution'
-                  : 'Paired = QA 与 Execution 在完全一致的初始场景配对'}
-              </span>
-            </div>
-
-            <div tabIndex={0} role="region" aria-labelledby="bench-compare-caption" className="table-wrapper rounded-lg border" style={{ borderColor: 'var(--line-subtle)' }}>
-              <table className="metric-table booktabs-table">
-                <caption id="bench-compare-caption" className="sr-only-status">
-                  Comparison of RoboMetriX with existing spatial reasoning and manipulation benchmarks
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{lang === 'en' ? 'Benchmark' : '基准名称'}</th>
-                    <th scope="col">{lang === 'en' ? 'Paradigm' : '评测范式'}</th>
-                    <th scope="col">{lang === 'en' ? 'QA Protocol' : 'QA 协议'}</th>
-                    <th scope="col">{lang === 'en' ? 'Numeric Goal' : '数值目标'}</th>
-                    <th scope="col">{lang === 'en' ? 'Paired Context' : '配对场景'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {BENCHMARK_COMPARISON.map((row) => (
-                    <tr
-                      key={row.name}
-                      style={row.ours ? { background: 'var(--accent-soft)' } : undefined}
-                    >
-                      <th
-                        scope="row"
-                        style={
-                          row.ours
-                            ? { background: 'var(--accent-soft)', color: 'var(--accent-primary)' }
-                            : undefined
-                        }
-                      >
-                        {row.name}
-                      </th>
-                      <td>{lang === 'en' ? row.paradigmEn : row.paradigmZh}</td>
-                      <td className="font-mono-metric text-xs">
-                        {lang === 'en' ? row.qaEn : row.qaZh}
-                      </td>
-                      <td className="font-mono-metric text-xs font-medium">
-                        {lang === 'en' ? row.numericGoalEn : row.numericGoalZh}
-                      </td>
-                      <td>
-                        {row.paired ? (
-                          <Check
-                            className="h-4 w-4"
-                            style={{ color: 'var(--accent-emerald)' }}
-                            aria-label="Yes"
-                          />
-                        ) : (
-                          <span style={{ color: 'var(--ink-muted)' }}>—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* 03 · Empirical Findings from 3,600 Trajectories (Full Visible Academic Spread) */}
-        <section
-          id="findings"
-          className="space-y-12 border-t pt-16"
-          style={{ borderColor: 'var(--line-subtle)' }}
-        >
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-3xl space-y-2">
-              <div className="font-mono-metric text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
-                03 — {lang === 'en' ? 'Empirical Analysis' : '核心实验分析'}
-              </div>
-              <h2 className="font-editorial text-3xl font-semibold tracking-tight">
-                {tr.sectionFindingsTitle}
-              </h2>
-              <p className="text-sm leading-relaxed sm:text-base" style={{ color: 'var(--ink-secondary)' }}>
-                {tr.sectionFindingsLead}
-              </p>
-            </div>
-            <a
-              href="#/leaderboard"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold no-underline"
-              style={{ color: 'var(--accent-primary)' }}
-            >
-              <span>{lang === 'en' ? 'Explore Full 9-VLM Leaderboard' : '查看全部 9 模型完整榜单'}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </div>
-
-          {/* 3A · Emergent Active Measurement Strategies */}
-          <div className="space-y-4">
-            <h3 className="text-base font-semibold">
-              <span className="font-mono-metric mr-2 text-xs" style={{ color: 'var(--ink-muted)' }}>
-                3.1
-              </span>
-              {lang === 'en'
-                ? 'Emergent Active Measurement Strategies'
-                : '前沿 VLM 自发涌现的三类具身主动测量策略'}
-            </h3>
-            <div className="grid gap-6 lg:grid-cols-3">
-              {CURATED_STRATEGIES.map((item) => (
-                <article key={item.id} className="paper-plate flex flex-col overflow-hidden">
-                  <div className="border-b bg-white p-3" style={{ borderColor: 'var(--line-subtle)' }}>
-                    <img
-                      src={item.diagram}
-                      alt={lang === 'en' ? item.titleEn : item.titleZh}
-                      width={1200}
-                      height={900}
-                      loading="lazy"
-                      className="aspect-[4/3] w-full rounded object-contain"
-                    />
-                  </div>
-                  <div className="flex flex-1 flex-col space-y-3 p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className="font-mono-metric text-[11px] font-semibold"
-                        style={{ color: 'var(--accent-primary)' }}
-                      >
-                        {lang === 'en' ? item.badgeEn : item.badgeZh}
-                      </span>
-                      <span
-                        className="font-mono-metric shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-[10.5px] font-medium"
-                        style={{ background: 'var(--bg-subtle)', color: 'var(--ink-primary)' }}
-                      >
-                        {lang === 'en' ? item.metricChipEn : item.metricChipZh}
-                      </span>
-                    </div>
-                    <h4 className="text-base font-semibold">
-                      {lang === 'en' ? item.titleEn : item.titleZh}
-                    </h4>
-                    <p className="flex-1 text-xs leading-relaxed sm:text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
-                      {lang === 'en' ? item.summaryEn : item.summaryZh}
-                    </p>
-                    <code
-                      className="font-mono-metric block overflow-x-auto rounded px-3 py-2 text-[11px]"
-                      style={{ background: 'var(--bg-subtle)', color: 'var(--ink-primary)' }}
-                    >
-                      {item.formula}
-                    </code>
-                    <a
-                      href={buildTrajectoryHref(
-                        item.modelId,
-                        item.protocol,
-                        item.taskId,
-                        item.seed,
-                        item.highlightRound,
-                      )}
-                      className="inline-flex items-center justify-between border-t pt-3 text-xs font-semibold no-underline"
-                      style={{ borderColor: 'var(--line-subtle)', color: 'var(--accent-primary)' }}
-                    >
-                      <span>
-                        {tr.openStudio} · Round {item.highlightRound}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                  </div>
-                </article>
+        ))}
+      </div>
+      <div className="platform-comparison">
+        <div className="space-y-4">
+          <h3>{en ? 'Execution scores on three platforms' : '三个平台上的执行得分'}</h3>
+          <p>{en
+            ? 'GPT-6 Astra ran the same 20 tasks in 10 scenes each on three robots. UR5e and Franka Panda had similar overall scores, but Franka Panda scored higher on displacement, rotation and spatial placement.'
+            : 'GPT-6 Astra 在三个平台上分别测试了 20 项任务，每项包含 10 个场景。UR5e 和 Franka Panda 的总均分接近，但 Franka Panda 在位移、旋转和空间布局任务上得分更高。'}</p>
+          <a className="paper-link" href="#/leaderboard?tab=cross-platform">
+            {en ? 'View platform details' : '查看跨平台评测详情'} <ArrowRight size={16} />
+          </a>
+        </div>
+        <div tabIndex={0} role="region" aria-label={en ? 'Scores by task category' : '各类别执行得分'} className="table-wrapper paper-plate">
+          <table className="metric-table tabular-nums-clean">
+            <thead><tr>
+              <th scope="col">{en ? 'Task category' : '任务类别'}</th>
+              {CROSS_PLATFORM_RESULTS.map(row => <th scope="col" key={row.robot}>{row.robot}</th>)}
+            </tr></thead>
+            <tbody>
+              {CATEGORIES.map(cat => (
+                <tr key={cat.id}>
+                  <th scope="row">{en ? cat.shortEn : cat.nameZh}</th>
+                  {CROSS_PLATFORM_RESULTS.map(row => <td key={row.robot}>{row[cat.id].toFixed(2)}</td>)}
+                </tr>
               ))}
-            </div>
-          </div>
+              <tr className="highlight-row">
+                <th scope="row">{en ? 'Category mean' : '类别平均分'}</th>
+                {CROSS_PLATFORM_RESULTS.map(row => <td key={row.robot}>{row.Mean.toFixed(2)}</td>)}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
 
-          {/* 3B · Understanding–Execution Gap + Measurement-Guided Intervention */}
-          <div className="grid items-stretch gap-8 lg:grid-cols-12">
-            {/* Left: Correlation & Matched-Scene Gap */}
-            <div className="paper-plate flex flex-col justify-between overflow-hidden lg:col-span-7">
-              <div className="border-b px-6 py-4" style={{ borderColor: 'var(--line-subtle)' }}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold">
-                    <span className="font-mono-metric mr-2 text-xs" style={{ color: 'var(--ink-muted)' }}>
-                      3.2
-                    </span>
-                    {lang === 'en'
-                      ? 'The Understanding–Execution Gap'
-                      : '度量理解与物理执行之间的持续鸿沟'}
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    <span
-                      className="font-mono-metric rounded px-2 py-0.5 text-[11px] font-semibold"
-                      style={{ background: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
-                    >
-                      Pearson r = 0.92 · ρ = 0.87
-                    </span>
-                    <span
-                      className="font-mono-metric rounded px-2 py-0.5 text-[11px] font-semibold"
-                      style={{ background: 'rgba(197, 34, 31, 0.1)', color: 'var(--accent-danger)' }}
-                    >
-                      5 / 9 VLMs &lt; 10 Exec
-                    </span>
-                  </div>
-                </div>
-              </div>
+function Citation({ lang }: { lang: Lang }) {
+  const en = lang === 'en';
+  const [status, setStatus] = useState<'ready' | 'copied' | 'failed'>('ready');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(BIBTEX_SNIPPET);
+      setStatus('copied');
+      window.setTimeout(() => setStatus('ready'), 2000);
+    } catch {
+      setStatus('failed');
+    }
+  }
+  return (
+    <section id="bibtex" className="research-section">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h2 tabIndex={-1} className="scroll-mt-28 focus:outline-none">{en ? 'Citation' : '引用论文'}</h2>
+        <button type="button" className="paper-link" onClick={copy} aria-live="polite">
+          {status === 'copied'
+            ? <><Check size={16} />{en ? 'Copied' : '已复制'}</>
+            : <><Copy size={16} />{en ? 'Copy BibTeX' : '复制 BibTeX'}</>}
+        </button>
+      </div>
+      {status === 'failed' && <p role="alert">{en ? 'Clipboard unavailable. Select and copy the citation below.' : '无法访问剪贴板，请选中下方内容复制。'}</p>}
+      <pre className="paper-plate font-mono-metric whitespace-pre-wrap p-5 text-sm leading-relaxed wrap-anywhere">
+        <code>{BIBTEX_SNIPPET}</code>
+      </pre>
+    </section>
+  );
+}
 
-              <div className="bg-white px-5 py-4">
-                <img
-                  src="./images/qa_execution_correlation.png"
-                  alt="Figure 3: Correlation between Embodied Metric QA mean score and Metric-Constrained Execution mean score across 9 frontier VLMs."
-                  width={1200}
-                  height={640}
-                  loading="lazy"
-                  className="mx-auto max-h-[320px] w-full object-contain"
-                />
-              </div>
-
-              <div className="space-y-4 border-t p-6" style={{ borderColor: 'var(--line-subtle)' }}>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'en'
-                    ? 'Across 10 matched layouts of Length Selection and Volume Selection, picking the candidate closest to GPT-6 Astra’s Metric QA estimates achieves 10/10 accuracy in both tasks—yet independent Execution succeeds only 2/10 and 3/10 times.'
-                    : '在长度选择与体积选择的 10 组匹配布局中，直接依据 GPT-6 Astra 的 QA 测量结果做最近邻选择可 10/10 命中目标，但独立执行成功率仅分别为 2/10 与 3/10。'}
-                </p>
-                <div className="flex flex-wrap gap-2.5">
-                  <a
-                    href={buildTrajectoryHref('gpt-6-astra', 'qa', 'length_select', 100)}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white no-underline"
-                    style={{ background: '#1a73e8' }}
-                  >
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{lang === 'en' ? 'Inspect Length (QA 90 · Exec 0)' : '查看长度选择 (QA 90 · Exec 0)'}</span>
-                  </a>
-                  <a
-                    href={buildTrajectoryHref('gpt-6-astra', 'qa', 'volume_select', 100)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold no-underline"
-                    style={{ borderColor: 'var(--line-strong)', color: 'var(--ink-primary)' }}
-                  >
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{lang === 'en' ? 'Inspect Volume (QA 90 · Exec 0)' : '查看体积选择 (QA 90 · Exec 0)'}</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Measurement-Guided Execution Ablation */}
-            <div className="paper-plate flex flex-col justify-between p-6 lg:col-span-5">
-              <div className="space-y-2">
-                <h3 className="text-base font-semibold">
-                  <span className="font-mono-metric mr-2 text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    3.3
-                  </span>
-                  {lang === 'en'
-                    ? 'Measurement-Guided Intervention'
-                    : '显式测量与比较引导消融'}
-                </h3>
-                <p className="text-xs leading-relaxed sm:text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'en'
-                    ? 'Evaluated on 40 new matched layouts per task with GPT-6 Astra. Appending explicit measurement-and-comparison guidance—without changing model weights or tools—substantially raises execution accuracy while reducing wrong-object placements.'
-                    : '在每任务 40 组全新匹配布局上，不修改模型参数与工具接口，仅追加显式测量与对比提示即可显著提升执行成功率并大幅降低错选率。'}
-                </p>
-              </div>
-
-              <div className="my-6 space-y-5">
-                {GUIDANCE_ABLATION.map((row) => (
-                  <div
-                    key={row.taskEn}
-                    className="space-y-3 rounded-lg border p-4"
-                    style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-page)' }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-semibold">
-                        {lang === 'en' ? row.taskEn : row.taskZh}
-                      </h4>
-                      <span
-                        className="font-mono-metric rounded px-2 py-0.5 text-xs font-semibold"
-                        style={{ background: 'rgba(19, 115, 51, 0.12)', color: 'var(--accent-emerald)' }}
-                      >
-                        {row.deltaPp}
-                      </span>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      <div>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span style={{ color: 'var(--ink-muted)' }}>
-                            {lang === 'en' ? 'Original Instruction' : '原始指令'}
-                          </span>
-                          <span className="font-mono-metric font-semibold">
-                            {row.origCount} ({row.origPct.toFixed(1)}%)
-                          </span>
-                        </div>
-                        <ScoreBar score={row.origPct} />
-                      </div>
-                      <div>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span>{lang === 'en' ? 'Measurement-Guided' : '显式测量引导'}</span>
-                          <span
-                            className="font-mono-metric font-semibold"
-                            style={{ color: 'var(--accent-emerald)' }}
-                          >
-                            {row.guidedCount} ({row.guidedPct.toFixed(1)}%)
-                          </span>
-                        </div>
-                        <ScoreBar score={row.guidedPct} />
-                      </div>
-                    </div>
-
-                    <div
-                      className="flex items-center justify-between border-t pt-2.5 text-xs"
-                      style={{ borderColor: 'var(--line-subtle)', color: 'var(--ink-muted)' }}
-                    >
-                      <span>{lang === 'en' ? 'Wrong-object placements' : '错选入区次数'}</span>
-                      <span className="font-mono-metric font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                        {row.wrongOrig} → {row.wrongGuided}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <a
-                href="#/leaderboard"
-                className="inline-flex items-center justify-between border-t pt-4 text-xs font-semibold no-underline"
-                style={{ borderColor: 'var(--line-subtle)', color: 'var(--accent-primary)' }}
-              >
-                <span>{lang === 'en' ? 'Inspect full per-task leaderboard' : '查看完整逐任务评测榜单'}</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* 04 · 20 Parameterized Tasks (Full-Width 5-Column Academic Plate) */}
-        <section
-          id="tasks"
-          className="space-y-6 border-t pt-16"
-          style={{ borderColor: 'var(--line-subtle)' }}
-        >
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-2">
-              <div className="font-mono-metric text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
-                04 — {lang === 'en' ? 'Task Suite' : '任务套件'}
-              </div>
-              <h2 className="font-editorial text-3xl font-semibold tracking-tight">
-                {tr.sectionTasksTitle}
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter tasks by category">
-              <button
-                type="button"
-                aria-pressed={selectedCategory === 'ALL'}
-                onClick={() => setSelectedCategory('ALL')}
-                className="rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
-                style={{
-                  borderColor: selectedCategory === 'ALL' ? 'var(--accent-primary)' : 'var(--line-subtle)',
-                  background: selectedCategory === 'ALL' ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                  color: selectedCategory === 'ALL' ? 'var(--accent-primary)' : 'var(--ink-secondary)',
-                }}
-              >
-                {tr.allCategories} (20)
-              </button>
-              {CATEGORIES.map((cat) => {
-                const active = selectedCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className="font-mono-metric rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
-                    style={{
-                      borderColor: active ? 'var(--accent-primary)' : 'var(--line-subtle)',
-                      background: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                      color: active ? 'var(--accent-primary)' : 'var(--ink-secondary)',
-                    }}
-                  >
-                    {cat.id} ({cat.tasks.length})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {visibleTasks.map((task) => (
-              <a
-                key={task.id}
-                href={buildExplorerHref({ task: task.id })}
-                className="paper-plate group flex flex-col overflow-hidden no-underline transition-colors hover:border-blue-500/50"
-                style={{ color: 'var(--ink-primary)' }}
-              >
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-900">
-                  <img
-                    src={`./images/tasks/${task.id}.jpg`}
-                    alt={lang === 'en' ? task.nameEn : task.nameZh}
-                    width={640}
-                    height={480}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                  <span className="font-mono-metric absolute left-2 top-2 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-semibold text-white">
-                    {task.category}
-                  </span>
-                </div>
-                <div className="flex flex-1 flex-col justify-between space-y-2 p-3.5">
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-semibold leading-snug">
-                      {lang === 'en' ? task.nameEn : task.nameZh}
-                    </h3>
-                    <p
-                      className="line-clamp-2 text-[11px] leading-relaxed"
-                      style={{ color: 'var(--ink-secondary)' }}
-                    >
-                      <span className="font-mono-metric font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                        Exec:{' '}
-                      </span>
-                      {lang === 'en' ? task.execEn : task.execZh}
-                    </p>
-                  </div>
-                  <span
-                    className="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    <span>{tr.viewTrajs}</span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </span>
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        {/* 05 · Multi-Embodiment Framework & Cross-Platform Evaluation */}
-        <section
-          id="framework"
-          className="space-y-8 border-t pt-16"
-          style={{ borderColor: 'var(--line-subtle)' }}
-        >
-          <div className="space-y-2">
-            <div className="font-mono-metric text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
-              05 — {lang === 'en' ? 'Simulation & Generalization' : '仿真框架与跨平台泛化'}
-            </div>
-            <h2 className="font-editorial text-3xl font-semibold tracking-tight">
-              {tr.sectionFrameworkTitle}
-            </h2>
-            <p className="max-w-3xl text-sm leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-              {tr.sectionFrameworkLead}
-            </p>
-          </div>
-
-          <div className="grid items-start gap-8 lg:grid-cols-12">
-            {/* Left: 6 Supported Robot Platforms */}
-            <div className="paper-plate p-5 lg:col-span-7">
-              <div className="mb-4 flex items-center justify-between">
-                <span className="text-xs font-semibold">
-                  {lang === 'en' ? 'Six Supported Dual-Arm Robot Platforms' : '统一工具接口支持的 6 种机器人平台'}
-                </span>
-                <span className="font-mono-metric text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                  Isaac Sim 6.0.1 · Isaac Lab 3.0 · cuRobo
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
-                {ROBOT_PLATFORMS.map((robot) => (
-                  <div
-                    key={robot.id}
-                    className="rounded-lg border p-2.5 text-center"
-                    style={{ borderColor: 'var(--line-subtle)', background: 'var(--bg-page)' }}
-                  >
-                    <div className="overflow-hidden rounded bg-[#f4f5f6] p-1.5">
-                      <img
-                        src={robot.image}
-                        alt={robot.name}
-                        width={480}
-                        height={480}
-                        loading="lazy"
-                        className="aspect-square w-full object-contain"
-                      />
-                    </div>
-                    <div className="mt-2 text-xs font-semibold">{robot.name}</div>
-                    <div className="font-mono-metric text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                      {robot.dof} · {robot.aperture}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Right: Table 2 Cross-Platform Results */}
-            <div className="space-y-3 lg:col-span-5">
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold">
-                  <span className="font-mono-metric mr-2" style={{ color: 'var(--accent-primary)' }}>
-                    {lang === 'en' ? 'Table 2.' : '表 2.'}
-                  </span>
-                  {lang === 'en'
-                    ? 'Cross-Platform Execution (GPT-6 Astra)'
-                    : '跨机器人平台执行结果（GPT-6 Astra）'}
-                </h3>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'en'
-                    ? '20 tasks × 10 seeds (200 episodes per robot) without modifying prompts or Cartesian tool interfaces.'
-                    : '在不改变提示词与末端工具接口的前提下，于三种机器人平台各评测 200 回合。'}
-                </p>
-              </div>
-
-              <div tabIndex={0} role="region" aria-labelledby="home-cross-caption" className="table-wrapper rounded-lg border" style={{ borderColor: 'var(--line-subtle)' }}>
-                <table className="metric-table booktabs-table" style={{ minInlineSize: '420px' }}>
-                  <caption id="home-cross-caption" className="sr-only-status">
-                    Cross-platform execution scores for GPT-6 Astra across UR5e, Franka Panda, and PiPER
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Platform</th>
-                      <th scope="col">Mean</th>
-                      <th scope="col">GAS</th>
-                      <th scope="col">DDC</th>
-                      <th scope="col">ARC</th>
-                      <th scope="col">SPF</th>
-                      <th scope="col">CGM</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CROSS_PLATFORM_RESULTS.map((r) => (
-                      <tr key={r.robot}>
-                        <th scope="row" className="whitespace-nowrap">
-                          {r.robot}
-                        </th>
-                        <td
-                          className="font-mono-metric text-xs font-bold"
-                          style={{ color: 'var(--accent-primary)' }}
-                        >
-                          {r.Mean.toFixed(2)}
-                        </td>
-                        <td className="font-mono-metric text-xs">{r.GAS.toFixed(1)}</td>
-                        <td className="font-mono-metric text-xs">{r.DDC.toFixed(1)}</td>
-                        <td className="font-mono-metric text-xs">{r.ARC.toFixed(1)}</td>
-                        <td className="font-mono-metric text-xs">{r.SPF.toFixed(1)}</td>
-                        <td className="font-mono-metric text-xs">{r.CGM.toFixed(1)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-                {lang === 'en'
-                  ? 'UR5e achieves the highest overall score (53.86) and leads GAS/CGM due to its larger reach and gripper aperture, while PiPER’s shorter kinematic reach limits performance on wide-workspace formations.'
-                  : 'UR5e 凭借更宽工作空间与夹爪行程取得最高总分（53.86）并在 GAS/CGM 领先；PiPER 受限于较短臂展，在大范围空间队列任务上表现受限。'}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* 06 · Academic Citation (BibTeX) */}
-        <section
-          id="bibtex"
-          className="scroll-mt-24 space-y-4 border-t pt-16"
-          style={{ borderColor: 'var(--line-subtle)' }}
-        >
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="font-mono-metric text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
-                06 — {lang === 'en' ? 'Citation' : '论文引用'}
-              </div>
-              <h2 tabIndex={-1} className="font-editorial text-2xl font-semibold tracking-tight focus:outline-none">
-                BibTeX
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCopyBibtex}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-              style={{
-                borderColor: 'var(--line-strong)',
-                background: 'var(--bg-surface)',
-                color: bibCopied ? 'var(--accent-emerald)' : 'var(--ink-primary)',
-              }}
-            >
-              {bibCopied ? (
-                <>
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{lang === 'en' ? 'Copied' : '已复制'}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{lang === 'en' ? 'Copy BibTeX' : '复制 BibTeX'}</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          <pre
-            className="paper-plate font-mono-metric overflow-x-auto p-5 text-xs leading-relaxed"
-            style={{ color: 'var(--ink-primary)' }}
-          >
-            <code>{BIBTEX_SNIPPET}</code>
-          </pre>
-        </section>
+export function HomePage({ index, lang }: { index: IndexPayload; lang: Lang }) {
+  return (
+    <div className="home">
+      <Masthead lang={lang} index={index} />
+      <div className="research">
+        <Overview lang={lang} />
+        <Method lang={lang} />
+        <MeasurementExamples lang={lang} />
+        <Results lang={lang} />
+        <TaskGallery lang={lang} />
+        <Platforms lang={lang} />
+        <Citation lang={lang} />
       </div>
     </div>
   );
