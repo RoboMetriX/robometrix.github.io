@@ -1,26 +1,30 @@
-# RoboMetriX-Page
+# RoboMetriX project page
 
-Interactive project page, benchmark leaderboard, 3,600-trajectory explorer, playback studio, and side-by-side comparison studio for **RoboMetriX**.
+[Project page](https://robometrix.github.io/) · [Paper](https://arxiv.org/abs/2612.08560v1) · [Benchmark code](https://github.com/RoboMetriX/RoboMetriX-Bench) · [Simulation assets](https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Assets) · [Trajectory data](https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Data)
 
-## Local Development
+This repository powers the [leaderboard](https://robometrix.github.io/#/leaderboard) and [trajectory explorer](https://robometrix.github.io/#/explorer). To run the simulator, follow the [benchmark setup](https://github.com/RoboMetriX/RoboMetriX-Bench#getting-started).
+
+## Local development
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Build static assets into `dist/` (uses relative `base: './'` and hash routing, ready for GitHub Pages, Cloudflare Pages, or Hugging Face Static Spaces):
+The site includes summaries for 3,600 episodes and 16 local examples. For all timelines and frames, copy `.env.example` to `.env.local` before starting Vite. Leave `VITE_MEDIA_BASE_URL` empty for local examples only. GitHub Pages reads the same setting from the repository variable.
 
 ```bash
 pnpm build
 pnpm preview
 ```
 
-## Full 3,600-Trajectory Media Archive
+## Archive format
 
-`public/data/index.json` ships with sanitized metadata, exact paper scores, errors, hard constraints, and instructions for **all 3,600 trajectories**, along with **16 bundled showcase trajectories** (full `video.mp4`, `timeline.json`, and 3-view observation frames) for immediate playback.
+The [Hugging Face archive](https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Data) contains 3,600 timelines and 3,599 videos. The DeepSeek Flash QA run for `rectangle_formation` at seed 107 has frames and no MP4. Consult `has_video` in the index before starting playback.
 
-To export all 3,600 episodes into a clean web bundle for external hosting (e.g., **Hugging Face Datasets** or **Cloudflare R2**):
+The site loads `public/data/index.json` locally. Its `bundled` flag identifies the 16 local examples, so keep it separate from the archive index. Each remote episode uses `episodes/<model_id>/<protocol>/<task_id>/seed-<seed>/`. The player resolves JPEG keys from `timeline.json` through `frames_index.json` and reads byte ranges from `frames.bin`. A custom host must support cross-origin requests and byte ranges.
+
+The export script creates a staging directory from local experiments. Verify the frame layout and pack remote frames before publishing a new archive.
 
 ```bash
 python3 scripts/export_web_bundle.py \
@@ -28,10 +32,4 @@ python3 scripts/export_web_bundle.py \
   --output-dir /path/to/web-bundle \
   --task-covers-dir /path/to/web-bundle/task-covers \
   --bundle-mode all
-```
-
-Then set `VITE_MEDIA_BASE_URL` in `.env.local` (or your CI build environment) to the hosted root URL (containing `episodes/<model>/<protocol>/<task>/seed-<N>/`) and rebuild:
-
-```bash
-VITE_MEDIA_BASE_URL="https://your-media-host.example/robometrix" pnpm build
 ```

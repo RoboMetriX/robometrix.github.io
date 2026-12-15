@@ -1,3 +1,4 @@
+import { resources } from '../data/resources';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -493,6 +494,9 @@ export function TrajectoryStudioPage({
                         </span>
                       </a>
                     ) : null}
+                    <a href={resources.data} target="_blank" rel="noreferrer" className="text-xs text-sky-300 underline">
+                      {lang === 'en' ? 'Open trajectory archive' : '打开轨迹数据集'}
+                    </a>
                     <a
                       href="#/explorer"
                       className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white no-underline hover:bg-white/20"
@@ -715,8 +719,8 @@ export function TrajectoryStudioPage({
                     {loading
                       ? 'Loading step timeline...'
                       : lang === 'en'
-                        ? 'Round-by-round trace is available on all 16 bundled demos (and all 3,600 episodes when the remote media archive is mounted). Switch to Metrics to inspect all quantitative fields.'
-                        : '16 条精选轨迹内置完整逐轮推理追踪；挂载远端媒体归档后支持全部 3,600 条。当前可切换至「评测指标」查看全部定量数据。'}
+                        ? 'The timeline did not load. Check the trajectory archive or open Metrics for the episode scores.'
+                        : '时间线未能加载。可打开轨迹数据集，或切换到「评测指标」查看分数。'}
                   </p>
                 )}
               </div>

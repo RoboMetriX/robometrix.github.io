@@ -76,9 +76,9 @@ export const UI_TEXT = {
     nextRound: 'Next Round',
     nextError: 'Jump to Error',
     syncPlay: 'Sync Play / Pause',
-    videoUnavailableTitle: 'Full 14 GB Media Archive Ready for Remote Mount',
+    videoUnavailableTitle: 'Timeline unavailable',
     videoUnavailableDesc:
-      'All 3,600 episode scores, errors, constraints, and instructions are loaded live. Full video & frame replay is bundled for 16 curated showcase trajectories and scales to all 3,600 episodes when VITE_MEDIA_BASE_URL points to the hosted archive.',
+      'The archive contains 3,600 timelines and 3,599 videos. Open the dataset to check this episode or try a featured replay.',
   },
   zh: {
     navHome: '项目概览',
@@ -155,9 +155,9 @@ export const UI_TEXT = {
     nextRound: '下一轮',
     nextError: '跳转异常轮次',
     syncPlay: '同步播放 / 暂停',
-    videoUnavailableTitle: '完整 14 GB 媒体归档已就绪，可挂载远端媒体桶',
+    videoUnavailableTitle: '暂时无法加载时间线',
     videoUnavailableDesc:
-      '当前页面已实时载入全部 3,600 条轨迹的真实分数、误差、硬约束与指令；内置了 16 条代表性精选轨迹的完整视频与逐轮回放。配置 VITE_MEDIA_BASE_URL 指向托管归档后，全部 3,600 条视频即可无缝点播。',
+      '轨迹数据集包含 3,600 份时间线和 3,599 段视频。可以打开数据集查看本条记录，或观看精选回放。',
   },
 } as const;
 

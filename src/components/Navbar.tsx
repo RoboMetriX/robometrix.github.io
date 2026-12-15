@@ -1,3 +1,4 @@
+import { resources } from '../data/resources';
 import { useId } from 'react';
 import { Code2, Globe, Menu, Moon, Sun } from 'lucide-react';
 import type { Lang, PageRoute, Theme } from '../types/benchmark';
@@ -135,7 +136,7 @@ export function Navbar({
         {/* Right: Uniform Height Utility Controls */}
         <div className="flex items-center justify-end gap-2">
           <a
-            href="https://github.com/RoboMetriX/robometrix.github.io"
+            href={resources.code}
             target="_blank"
             rel="noreferrer"
             className="hidden h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5 sm:inline-flex"

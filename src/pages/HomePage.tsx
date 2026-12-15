@@ -1,3 +1,4 @@
+import { resources } from '../data/resources';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -9,6 +10,9 @@ import {
   Code2,
   Copy,
   Database,
+  Boxes,
+  FileText,
+  Download,
   Pause,
   Play,
 } from 'lucide-react';
@@ -144,10 +148,14 @@ const HERO_SLIDES: HeroSlide[] = [
   },
 ];
 
-const BIBTEX_SNIPPET = `@misc{robometrix2026,
-  title  = {RoboMetriX: Benchmarking Metric-Constrained Manipulation for Vision-Language Models},
-  author = {RoboMetriX Team},
-  year   = {2026}
+const BIBTEX_SNIPPET = `@misc{gong2026robometrix,
+  title = {{RoboMetriX}: Benchmarking Metric-Constrained Manipulation for Vision-Language Models},
+  author = {Yuchen Gong and Yi Zhang and Jiahui Xu and Junhao Li and Xin Wen and Fengjun Zhong and Ruihao Gong and Geng Wu and Richard Jiarui Tong and ShuJie Wang and Zhongliang Qiao and Xianglong Liu},
+  year = {2026},
+  eprint = {2612.08560},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.RO},
+  url = {https://arxiv.org/abs/2612.08560v1}
 }`;
 
 export function HomePage({ index, lang }: HomePageProps) {
@@ -238,22 +246,30 @@ export function HomePage({ index, lang }: HomePageProps) {
               }}
             >
               <Database className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'en' ? '3,600 Trajectories' : '3,600 条轨迹'}</span>
+              <span>{lang === 'en' ? 'Explore 3,600 runs' : '浏览 3,600 条轨迹'}</span>
             </a>
-            <a
-              href="https://github.com/RoboMetriX/robometrix.github.io"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-              style={{
-                borderColor: 'var(--line-strong)',
-                background: 'var(--bg-surface)',
-                color: 'var(--ink-primary)',
-              }}
-            >
-              <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'en' ? 'Code' : '代码仓库'}</span>
-            </a>
+            {([
+              [resources.paper, FileText, 'Paper', '论文'],
+              [resources.code, Code2, 'Code', '代码仓库'],
+              [resources.assets, Boxes, 'Simulation assets', '仿真资产'],
+              [resources.data, Download, 'Trajectory data', '轨迹数据'],
+            ] as const).map(([href, Icon, en, zh]) => (
+              <a
+                key={href}
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold no-underline transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                style={{
+                  borderColor: 'var(--line-strong)',
+                  background: 'var(--bg-surface)',
+                  color: 'var(--ink-primary)',
+                }}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'en' ? en : zh}</span>
+              </a>
+            ))}
             <button
               type="button"
               onClick={() => {
