@@ -1,3 +1,4 @@
+import { ResourceIcon } from '../components/ResourceIcon';
 import { resources } from '../data/resources';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -494,7 +495,8 @@ export function TrajectoryStudioPage({
                         </span>
                       </a>
                     ) : null}
-                    <a href={resources.data} target="_blank" rel="noreferrer" className="text-xs text-sky-300 underline">
+                    <a href={resources.data} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-sky-300 underline">
+                      <ResourceIcon name="huggingface" />
                       {lang === 'en' ? 'Open trajectory archive' : '打开轨迹数据集'}
                     </a>
                     <a

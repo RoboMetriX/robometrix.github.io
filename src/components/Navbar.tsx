@@ -1,6 +1,7 @@
+import { ResourceIcon } from './ResourceIcon';
 import { resources } from '../data/resources';
 import { useId } from 'react';
-import { Code2, Globe, Menu, Moon, Sun } from 'lucide-react';
+import { Globe, Menu, Moon, Sun } from 'lucide-react';
 import type { Lang, PageRoute, Theme } from '../types/benchmark';
 import { t } from '../lib/i18n';
 
@@ -146,7 +147,7 @@ export function Navbar({
               color: 'var(--ink-secondary)',
             }}
           >
-            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <ResourceIcon name="github" />
             <span>{tr.code}</span>
           </a>
 

@@ -1,6 +1,12 @@
 # RoboMetriX project page
 
-[Project page](https://robometrix.github.io/) · [Paper](https://arxiv.org/abs/2612.08560v1) · [Benchmark code](https://github.com/RoboMetriX/RoboMetriX-Bench) · [Simulation assets](https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Assets) · [Trajectory data](https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Data)
+<p>
+  <a href="https://robometrix.github.io/"><img src="public/icons/project.svg" width="17" height="17" alt="" align="center"> Project page</a> &nbsp;·&nbsp;
+  <a href="https://arxiv.org/abs/2612.08560v1"><img src="public/icons/arxiv.svg" width="17" height="17" alt="" align="center"> Paper</a> &nbsp;·&nbsp;
+  <a href="https://github.com/RoboMetriX/RoboMetriX-Bench"><img src="public/icons/github.svg" width="17" height="17" alt="" align="center"> Benchmark code</a> &nbsp;·&nbsp;
+  <a href="https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Assets"><img src="public/icons/huggingface.svg" width="20" height="20" alt="" align="center"> Simulation assets</a> &nbsp;·&nbsp;
+  <a href="https://huggingface.co/datasets/RoboMetriX01/RoboMetriX-Data"><img src="public/icons/huggingface.svg" width="20" height="20" alt="" align="center"> Trajectory data</a>
+</p>
 
 This repository powers the [leaderboard](https://robometrix.github.io/#/leaderboard) and [trajectory explorer](https://robometrix.github.io/#/explorer). To run the simulator, follow the [benchmark setup](https://github.com/RoboMetriX/RoboMetriX-Bench#getting-started).
 

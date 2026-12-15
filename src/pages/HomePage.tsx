@@ -1,3 +1,4 @@
+import { ResourceIcon } from '../components/ResourceIcon';
 import { resources } from '../data/resources';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -7,12 +8,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Code2,
   Copy,
   Database,
-  Boxes,
-  FileText,
-  Download,
   Pause,
   Play,
 } from 'lucide-react';
@@ -226,7 +223,7 @@ export function HomePage({ index, lang }: HomePageProps) {
             )}
           </h1>
 
-          {/* Centered Single-Row Academic Resource Bar */}
+          {/* Project resources */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <a
               href="#/leaderboard"
@@ -249,11 +246,11 @@ export function HomePage({ index, lang }: HomePageProps) {
               <span>{lang === 'en' ? 'Explore 3,600 runs' : '浏览 3,600 条轨迹'}</span>
             </a>
             {([
-              [resources.paper, FileText, 'Paper', '论文'],
-              [resources.code, Code2, 'Code', '代码仓库'],
-              [resources.assets, Boxes, 'Simulation assets', '仿真资产'],
-              [resources.data, Download, 'Trajectory data', '轨迹数据'],
-            ] as const).map(([href, Icon, en, zh]) => (
+              [resources.paper, 'arxiv', 'Paper', '论文'],
+              [resources.code, 'github', 'Code', '代码仓库'],
+              [resources.assets, 'huggingface', 'Simulation assets', '仿真资产'],
+              [resources.data, 'huggingface', 'Trajectory data', '轨迹数据'],
+            ] as const).map(([href, icon, en, zh]) => (
               <a
                 key={href}
                 href={href}
@@ -266,7 +263,7 @@ export function HomePage({ index, lang }: HomePageProps) {
                   color: 'var(--ink-primary)',
                 }}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <ResourceIcon name={icon} />
                 <span>{lang === 'en' ? en : zh}</span>
               </a>
             ))}
