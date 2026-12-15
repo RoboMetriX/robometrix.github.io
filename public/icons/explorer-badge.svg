@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="94" height="30" viewBox="0 0 94 30">
+  <title>Explorer</title>
+  <rect x=".5" y=".5" width="93" height="29" rx="14.5" fill="#f8fafc" stroke="#cbd5e1"/>
+  <svg x="10.5" y="6.5" width="17" height="17" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#168780" stroke-width="2" stroke-linejoin="round">
+  <rect x="2" y="4" width="20" height="16" rx="4"/><path d="M10 9v6l5-3Z" fill="#168780"/>
+</svg>
+  <text x="34" y="19.5" font-family="Arial, Helvetica, sans-serif" font-weight="600" font-size="12.5" fill="#1e293b">Explorer</text>
+</svg>
