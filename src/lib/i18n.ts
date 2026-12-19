@@ -77,8 +77,7 @@ export const UI_TEXT = {
     nextError: 'Jump to Error',
     syncPlay: 'Sync Play / Pause',
     videoUnavailableTitle: 'Timeline unavailable',
-    videoUnavailableDesc:
-      'The archive contains 3,600 timelines and 3,599 videos. Open the dataset to check this episode or try a featured replay.',
+    videoUnavailableDesc: 'Open this episode in the dataset or try a featured replay.',
   },
   zh: {
     navHome: '项目概览',
@@ -156,8 +155,7 @@ export const UI_TEXT = {
     nextError: '跳转异常轮次',
     syncPlay: '同步播放 / 暂停',
     videoUnavailableTitle: '暂时无法加载时间线',
-    videoUnavailableDesc:
-      '轨迹数据集包含 3,600 份时间线和 3,599 段视频。可以打开数据集查看本条记录，或观看精选回放。',
+    videoUnavailableDesc: '可以在数据集中查看这条轨迹，或观看精选回放。',
   },
 } as const;
 
